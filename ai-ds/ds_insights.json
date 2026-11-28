@@ -1,0 +1,78 @@
+{
+  "dataset_size": 449,
+  "overall_delay_rate_pct": 34.7,
+  "by_category": [
+    {
+      "category": "Cleaning Area Gym",
+      "total_tasks": 281,
+      "delayed_tasks": 96,
+      "avg_duration": 30.769395017793595,
+      "delay_rate_pct": 34.2
+    },
+    {
+      "category": "Pengecekan Alat Fitness",
+      "total_tasks": 168,
+      "delayed_tasks": 60,
+      "avg_duration": 22.569345238095238,
+      "delay_rate_pct": 35.7
+    }
+  ],
+  "by_task_title": [
+    {
+      "task_title": "Cleaning Penutupan Malam",
+      "total": 102,
+      "delayed": 40,
+      "delay_rate_pct": 39.2
+    },
+    {
+      "task_title": "Sanitasi & Cek Alat Kardio",
+      "total": 83,
+      "delayed": 30,
+      "delay_rate_pct": 36.1
+    },
+    {
+      "task_title": "Pengecekan Rak Dumbbell & Matras",
+      "total": 85,
+      "delayed": 30,
+      "delay_rate_pct": 35.3
+    },
+    {
+      "task_title": "Pembersihan Kamar Mandi & Locker",
+      "total": 86,
+      "delayed": 30,
+      "delay_rate_pct": 34.9
+    },
+    {
+      "task_title": "Cleaning Pagi Sebelum Gym Buka",
+      "total": 93,
+      "delayed": 26,
+      "delay_rate_pct": 28.0
+    }
+  ],
+  "by_shift": [
+    {
+      "shift": "Malam (19:00-21:00)",
+      "total": 102,
+      "delayed": 40,
+      "delay_rate_pct": 39.2
+    },
+    {
+      "shift": "Pagi (06:00-09:00)",
+      "total": 93,
+      "delayed": 26,
+      "delay_rate_pct": 28.0
+    },
+    {
+      "shift": "Siang (11:00-14:00)",
+      "total": 169,
+      "delayed": 60,
+      "delay_rate_pct": 35.5
+    },
+    {
+      "shift": "Sore (15:00-18:00)",
+      "total": 85,
+      "delayed": 30,
+      "delay_rate_pct": 35.3
+    }
+  ]
+}

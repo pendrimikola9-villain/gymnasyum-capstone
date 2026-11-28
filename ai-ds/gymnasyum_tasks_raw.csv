@@ -1,0 +1,451 @@
+task_id,category,task_title,shift,estimated_duration,elapsed_minutes,progress_ratio,status,is_delayed,risk_label
+TSK-1001,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,36.7,1.0,completed,1,At Risk
+TSK-1002,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,24.5,1.0,completed,0,On Track
+TSK-1003,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,22.0,0.65,in_progress,0,On Track
+TSK-1004,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,32.7,1.0,completed,1,At Risk
+TSK-1005,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,5.0,0.0,pending,0,On Track
+TSK-1006,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,,1.0,completed,0,On Track
+TSK-1007,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,37.9,0.32,in_progress,0,Need Attention
+TSK-1008,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,26.3,0.0,pending,0,Need Attention
+TSK-1009,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,49.3,0.83,in_progress,1,At Risk
+TSK-1010,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,5.3,0.52,in_progress,0,On Track
+TSK-1011,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,57.9,1.0,completed,1,At Risk
+TSK-1012,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,9.4,0.0,pending,0,On Track
+TSK-1013,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),-10,9.8,0.42,in_progress,0,On Track
+TSK-1014,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,40.3,0.55,in_progress,0,On Track
+TSK-1015,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,12.6,0.43,in_progress,0,On Track
+TSK-1016,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,42.0,1.0,completed,1,At Risk
+TSK-1017,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,41.5,1.0,completed,1,At Risk
+TSK-1018,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,8.8,0.0,pending,0,On Track
+TSK-1019,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,26.8,0.57,in_progress,1,At Risk
+TSK-1020,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,33.5,1.0,completed,1,At Risk
+TSK-1021,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,18.0,0.0,pending,0,Need Attention
+TSK-1022,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,17.1,0.0,pending,0,On Track
+TSK-1023,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,0.2,0.0,pending,0,On Track
+TSK-1024,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,25.6,0.0,pending,0,On Track
+TSK-1025,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,26.5,1.0,completed,0,On Track
+TSK-1026,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,23.3,0.0,pending,0,Need Attention
+TSK-1027,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,8.0,0.27,in_progress,0,On Track
+TSK-1028,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,33.3,1.0,completed,0,On Track
+TSK-1029,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,13.0,0.25,in_progress,0,On Track
+TSK-1030,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,43.1,1.0,completed,1,At Risk
+TSK-1031,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,26.0,0.57,in_progress,0,On Track
+TSK-1032,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,35.7,1.0,completed,1,At Risk
+TSK-1033,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,15.8,0.48,in_progress,0,On Track
+TSK-1034,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,47.6,0.95,in_progress,1,At Risk
+TSK-1035,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,38.6,1.0,completed,1,At Risk
+TSK-1036,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,18.5,0.0,pending,0,On Track
+TSK-1037,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,24.1,0.0,pending,0,Need Attention
+TSK-1038,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,13.1,0.76,in_progress,0,On Track
+TSK-1039,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,14.2,0.45,in_progress,0,On Track
+TSK-1040,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,15.6,0.18,in_progress,0,On Track
+TSK-1041,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,17.3,0.46,in_progress,0,On Track
+TSK-1042,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,29.8,0.35,in_progress,0,Need Attention
+TSK-1043,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,12.1,0.34,in_progress,0,On Track
+TSK-1044,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,21.8,1.0,completed,0,On Track
+TSK-1045,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,55.1,0.34,in_progress,1,At Risk
+TSK-1046,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,7.5,0.0,pending,0,On Track
+TSK-1047,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,53.0,1.0,completed,1,At Risk
+TSK-1048,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.9,0.74,in_progress,1,At Risk
+TSK-1049,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,18.2,0.26,in_progress,0,On Track
+TSK-1050,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,28.5,1.0,completed,1,At Risk
+TSK-1051,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,51.1,1.0,completed,1,At Risk
+TSK-1052,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,17.8,0.57,in_progress,0,On Track
+TSK-1053,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,37.9,0.42,in_progress,0,Need Attention
+TSK-1054,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,12.0,0.51,in_progress,0,On Track
+TSK-1055,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,35.2,1.0,completed,1,At Risk
+TSK-1056,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,37.5,0.0,pending,0,Need Attention
+TSK-1057,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,26.8,0.7,in_progress,0,On Track
+TSK-1058,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,31.2,1.0,completed,1,At Risk
+TSK-1059,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,13.4,0.19,in_progress,0,On Track
+TSK-1060,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,52.8,1.0,completed,1,At Risk
+TSK-1061,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,37.9,1.0,completed,1,At Risk
+TSK-1062,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,4.4,0.0,pending,0,On Track
+TSK-1063,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,27.5,1.0,completed,0,On Track
+TSK-1064,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,27.2,1.0,completed,0,On Track
+TSK-1065,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,20.1,0.85,in_progress,0,On Track
+TSK-1066,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,23.7,0.36,in_progress,0,Need Attention
+TSK-1067,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,29.4,0.27,in_progress,0,Need Attention
+TSK-1068,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,43.3,1.0,completed,1,At Risk
+TSK-1069,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,26.0,0.68,in_progress,0,On Track
+TSK-1070,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,28.8,0.18,in_progress,1,At Risk
+TSK-1071,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,41.1,1.0,completed,1,At Risk
+TSK-1072,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,40.0,1.0,completed,1,At Risk
+TSK-1073,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,25.2,1.0,completed,0,On Track
+TSK-1074,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,25.5,1.0,completed,0,On Track
+TSK-1075,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,42.3,1.0,completed,1,At Risk
+TSK-1076,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.9,1.0,completed,1,At Risk
+TSK-1077,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,24.1,1.0,completed,0,On Track
+TSK-1078,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,35.8,1.0,completed,1,At Risk
+TSK-1079,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,18.1,0.44,in_progress,0,On Track
+TSK-1080,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,41.9,1.0,completed,1,At Risk
+TSK-1081,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,19.8,1.0,completed,0,On Track
+TSK-1082,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,43.2,1.0,completed,1,At Risk
+TSK-1083,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,15.3,0.76,in_progress,0,On Track
+TSK-1084,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,35.8,1.0,completed,1,At Risk
+TSK-1085,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,42.8,1.0,completed,1,At Risk
+TSK-1086,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,38.7,1.0,completed,1,At Risk
+TSK-1087,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,30.1,1.0,completed,0,On Track
+TSK-1088,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,34.4,1.0,completed,0,On Track
+TSK-1089,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,18.7,1.0,completed,0,On Track
+TSK-1090,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,15.6,0.0,pending,0,On Track
+TSK-1091,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,30.8,0.72,in_progress,0,On Track
+TSK-1092,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,33.3,0.0,pending,0,Need Attention
+TSK-1093,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,18.8,0.0,pending,0,On Track
+TSK-1094,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.3,0.15,in_progress,1,At Risk
+TSK-1095,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,23.0,1.0,completed,0,On Track
+TSK-1096,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,48.7,1.0,completed,1,At Risk
+TSK-1097,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.2,1.0,completed,1,At Risk
+TSK-1098,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,33.2,1.0,completed,0,On Track
+TSK-1099,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,24.4,1.0,completed,0,On Track
+TSK-1100,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,39.3,1.0,completed,1,At Risk
+TSK-1101,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,29.2,1.0,completed,0,On Track
+TSK-1102,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,6.8,0.0,pending,0,On Track
+TSK-1103,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,37.7,1.0,completed,0,On Track
+TSK-1104,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,26.8,1.0,completed,1,At Risk
+TSK-1105,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,11.5,0.87,in_progress,0,On Track
+TSK-1106,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,13.3,0.37,in_progress,0,On Track
+TSK-1107,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,55.3,0.72,in_progress,1,At Risk
+TSK-1108,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,11.7,0.0,pending,0,On Track
+TSK-1109,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,34.2,1.0,completed,1,At Risk
+TSK-1110,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,6.5,0.7,in_progress,0,On Track
+TSK-1111,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,44.0,0.3,in_progress,1,At Risk
+TSK-1112,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,15.8,0.0,pending,0,On Track
+TSK-1113,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,47.0,1.0,completed,1,At Risk
+TSK-1114,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,39.6,1.0,completed,0,On Track
+TSK-1115,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,45.3,1.0,completed,1,At Risk
+TSK-1116,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,61.6,1.0,completed,1,At Risk
+TSK-1117,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,12.8,0.67,in_progress,0,On Track
+TSK-1118,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,16.7,0.0,pending,0,On Track
+TSK-1119,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,41.7,1.0,completed,0,On Track
+TSK-1120,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,22.0,0.0,pending,0,Need Attention
+TSK-1121,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,41.7,0.68,in_progress,0,On Track
+TSK-1122,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,36.5,0.5,in_progress,1,At Risk
+TSK-1123,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,20.3,0.0,pending,0,On Track
+TSK-1124,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,38.0,1.0,completed,0,On Track
+TSK-1125,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,24.3,0.6,in_progress,0,On Track
+TSK-1126,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,29.7,0.82,in_progress,0,On Track
+TSK-1127,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,26.8,0.47,in_progress,0,On Track
+TSK-1128,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,51.3,0.95,in_progress,1,At Risk
+TSK-1129,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,38.8,0.0,pending,0,Need Attention
+TSK-1130,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,11.5,0.0,pending,0,On Track
+TSK-1131,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,34.1,1.0,completed,1,At Risk
+TSK-1132,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,13.6,0.0,pending,0,On Track
+TSK-1133,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,37.2,1.0,completed,1,At Risk
+TSK-1134,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,37.7,0.0,pending,0,Need Attention
+TSK-1135,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,14.8,0.0,pending,0,On Track
+TSK-1136,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,26.6,1.0,completed,1,At Risk
+TSK-1137,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,5.1,0.0,pending,0,On Track
+TSK-1138,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,40.1,1.0,completed,1,At Risk
+TSK-1139,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,15.4,0.15,in_progress,0,On Track
+TSK-1140,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,26.3,0.57,in_progress,1,At Risk
+TSK-1141,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,40.4,1.0,completed,0,On Track
+TSK-1142,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,21.0,0.0,pending,0,On Track
+TSK-1143,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,21.9,0.15,in_progress,0,On Track
+TSK-1144,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,7.8,0.44,in_progress,0,On Track
+TSK-1145,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,39.0,1.0,completed,1,At Risk
+TSK-1146,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,36.1,1.0,completed,0,On Track
+TSK-1147,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,22.5,0.46,in_progress,0,On Track
+TSK-1148,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,26.2,0.0,pending,0,Need Attention
+TSK-1149,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,6.1,0.66,in_progress,0,On Track
+TSK-1150,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,16.6,1.0,completed,0,On Track
+TSK-1151,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,26.6,1.0,completed,0,On Track
+TSK-1152,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,22.9,0.91,in_progress,0,On Track
+TSK-1153,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,47.9,0.37,in_progress,1,At Risk
+TSK-1154,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,9.1,0.0,pending,0,On Track
+TSK-1155,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,12.5,0.0,pending,0,On Track
+TSK-1156,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,14.4,0.22,in_progress,0,On Track
+TSK-1157,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,42.2,1.0,completed,1,At Risk
+TSK-1158,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,37.5,0.36,in_progress,0,Need Attention
+TSK-1159,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,1.7,0.0,pending,0,On Track
+TSK-1160,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,24.3,0.59,in_progress,0,On Track
+TSK-1161,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,8.5,0.0,pending,0,On Track
+TSK-1162,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,55.6,0.81,in_progress,1,At Risk
+TSK-1163,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,37.0,1.0,completed,0,On Track
+TSK-1164,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,52.5,1.0,completed,1,At Risk
+TSK-1165,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,3.6,0.0,pending,0,On Track
+TSK-1166,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.5,0.0,pending,0,Need Attention
+TSK-1167,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,44.4,0.59,in_progress,0,On Track
+TSK-1168,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,33.1,1.0,completed,1,At Risk
+TSK-1169,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,18.7,0.75,in_progress,0,On Track
+TSK-1170,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,50.2,1.0,completed,1,At Risk
+TSK-1171,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,50.6,1.0,completed,1,At Risk
+TSK-1172,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,6.7,0.0,in_progress,0,On Track
+TSK-1173,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,43.8,0.48,in_progress,1,At Risk
+TSK-1174,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,40.4,1.0,completed,1,At Risk
+TSK-1175,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,45.4,1.0,completed,1,At Risk
+TSK-1176,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.0,1.0,completed,1,At Risk
+TSK-1177,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,45.0,1.0,completed,1,At Risk
+TSK-1178,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,24.6,0.25,in_progress,0,Need Attention
+TSK-1179,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,22.2,0.04,in_progress,0,Need Attention
+TSK-1180,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,22.5,0.79,in_progress,0,On Track
+TSK-1181,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,30.5,1.0,completed,1,At Risk
+TSK-1182,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,1.2,0.0,pending,0,On Track
+TSK-1183,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,10.5,0.71,in_progress,0,On Track
+TSK-1184,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,11.2,0.27,in_progress,0,On Track
+TSK-1185,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,45.1,1.0,completed,1,At Risk
+TSK-1186,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,27.8,1.0,completed,1,At Risk
+TSK-1187,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,6.1,0.0,pending,0,On Track
+TSK-1188,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,7.0,0.67,in_progress,0,On Track
+TSK-1189,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,25.8,0.25,in_progress,0,On Track
+TSK-1190,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,34.0,1.0,completed,1,At Risk
+TSK-1191,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,26.1,1.0,completed,0,On Track
+TSK-1192,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,20.2,1.0,completed,0,On Track
+TSK-1193,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,7.5,0.0,pending,0,On Track
+TSK-1194,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,31.5,1.0,completed,1,At Risk
+TSK-1195,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,18.9,1.0,completed,0,On Track
+TSK-1196,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,54.4,1.0,completed,1,At Risk
+TSK-1197,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,12.5,0.26,in_progress,0,On Track
+TSK-1198,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,18.5,0.62,in_progress,0,On Track
+TSK-1199,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,8.7,0.0,pending,0,On Track
+TSK-1200,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,13.3,0.43,in_progress,0,On Track
+TSK-1201,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,29.4,1.0,completed,1,At Risk
+TSK-1202,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,40.3,1.0,completed,1,At Risk
+TSK-1203,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,24.5,0.44,in_progress,0,Need Attention
+TSK-1204,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,22.2,0.95,in_progress,0,On Track
+TSK-1205,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,32.6,1.0,completed,1,At Risk
+TSK-1206,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,44.6,1.0,completed,1,At Risk
+TSK-1207,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,9.1,0.0,pending,0,On Track
+TSK-1208,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,20.2,1.0,completed,0,On Track
+TSK-1209,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,21.2,0.0,pending,0,On Track
+TSK-1210,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,17.4,1.0,completed,0,On Track
+TSK-1211,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,41.4,1.0,completed,1,At Risk
+TSK-1212,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,43.2,0.69,in_progress,0,On Track
+TSK-1213,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,33.5,1.0,completed,0,On Track
+TSK-1214,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,36.5,0.76,in_progress,1,At Risk
+TSK-1215,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,22.0,0.44,in_progress,0,Need Attention
+TSK-1216,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,20.2,1.0,completed,0,On Track
+TSK-1217,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,34.9,1.0,completed,0,On Track
+TSK-1218,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,12.1,0.0,pending,0,On Track
+TSK-1219,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,23.3,0.47,in_progress,0,Need Attention
+TSK-1220,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,31.5,0.76,in_progress,1,At Risk
+TSK-1221,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,19.2,0.0,pending,0,On Track
+TSK-1222,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,47.0,0.27,in_progress,1,At Risk
+TSK-1223,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,21.2,1.0,completed,0,On Track
+TSK-1224,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,30.2,1.0,completed,0,On Track
+TSK-1225,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,48.5,1.0,completed,1,At Risk
+TSK-1226,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,21.6,1.0,completed,0,On Track
+TSK-1227,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,57.6,1.0,completed,1,At Risk
+TSK-1228,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,29.3,0.0,pending,0,Need Attention
+TSK-1229,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,54.9,1.0,completed,1,At Risk
+TSK-1230,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,42.0,1.0,completed,0,On Track
+TSK-1231,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,42.4,1.0,completed,1,At Risk
+TSK-1232,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,51.5,0.76,in_progress,1,At Risk
+TSK-1233,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,26.1,0.0,in_progress,0,On Track
+TSK-1234,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,35.4,1.0,completed,0,On Track
+TSK-1235,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,33.8,1.0,completed,1,At Risk
+TSK-1236,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,32.6,1.0,completed,1,At Risk
+TSK-1237,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,7.0,0.0,pending,0,On Track
+TSK-1238,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,18.0,1.0,completed,0,On Track
+TSK-1239,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,37.4,1.0,completed,1,At Risk
+TSK-1240,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,27.5,1.0,completed,0,On Track
+TSK-1241,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.0,0.0,pending,0,Need Attention
+TSK-1242,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,31.1,0.44,in_progress,1,At Risk
+TSK-1243,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,18.3,1.0,completed,0,On Track
+TSK-1244,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,42.5,1.0,completed,1,At Risk
+TSK-1245,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,52.1,1.0,completed,1,At Risk
+TSK-1246,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,13.2,0.41,in_progress,0,On Track
+TSK-1247,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,21.9,1.0,completed,0,On Track
+TSK-1248,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,2.3,0.0,pending,0,On Track
+TSK-1249,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,35.3,0.0,pending,0,Need Attention
+TSK-1250,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,24.8,0.0,pending,0,Need Attention
+TSK-1251,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.0,1.0,completed,1,At Risk
+TSK-1252,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,27.5,1.0,completed,0,On Track
+TSK-1253,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,43.8,0.3,in_progress,0,Need Attention
+TSK-1254,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,4.2,0.0,pending,0,On Track
+TSK-1255,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,23.7,0.52,in_progress,0,On Track
+TSK-1256,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,37.6,1.0,completed,0,On Track
+TSK-1257,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,34.9,1.0,completed,0,On Track
+TSK-1258,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,13.5,0.0,pending,0,On Track
+TSK-1259,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,35.0,0.23,in_progress,1,At Risk
+TSK-1260,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,33.0,1.0,completed,1,At Risk
+TSK-1261,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,13.9,0.23,in_progress,0,On Track
+TSK-1262,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,28.8,0.49,in_progress,0,On Track
+TSK-1263,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,24.4,1.0,completed,0,On Track
+TSK-1264,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.6,0.72,in_progress,1,At Risk
+TSK-1265,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,16.8,0.0,pending,0,On Track
+TSK-1266,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,11.8,0.28,in_progress,0,On Track
+TSK-1267,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,45.7,0.27,in_progress,1,At Risk
+TSK-1268,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,23.0,1.0,completed,0,On Track
+TSK-1269,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,27.9,0.0,pending,0,On Track
+TSK-1270,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,19.9,0.86,in_progress,0,On Track
+TSK-1271,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,23.3,0.0,pending,0,Need Attention
+TSK-1272,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,19.4,0.03,in_progress,0,On Track
+TSK-1273,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,6.8,0.67,in_progress,0,On Track
+TSK-1274,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.5,0.36,in_progress,0,Need Attention
+TSK-1275,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,36.2,0.42,in_progress,0,Need Attention
+TSK-1276,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,54.6,1.0,completed,1,At Risk
+TSK-1277,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,38.3,0.67,in_progress,0,On Track
+TSK-1278,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,56.1,1.0,completed,1,At Risk
+TSK-1279,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,13.5,0.61,in_progress,0,On Track
+TSK-1280,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,10.3,0.37,in_progress,0,On Track
+TSK-1281,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,28.7,1.0,completed,1,At Risk
+TSK-1282,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,38.8,1.0,completed,1,At Risk
+TSK-1283,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,32.0,0.47,in_progress,1,At Risk
+TSK-1284,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,28.4,1.0,completed,0,On Track
+TSK-1285,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,22.9,0.53,in_progress,0,On Track
+TSK-1286,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,37.9,1.0,completed,1,At Risk
+TSK-1287,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,45.6,1.0,completed,1,At Risk
+TSK-1288,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,33.2,0.77,in_progress,0,On Track
+TSK-1289,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,15.6,0.81,in_progress,0,On Track
+TSK-1290,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,13.6,0.62,in_progress,0,On Track
+TSK-1291,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,20.6,0.0,pending,0,Need Attention
+TSK-1292,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,25.6,1.0,completed,1,At Risk
+TSK-1293,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,34.6,1.0,completed,1,At Risk
+TSK-1294,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,20.7,1.0,completed,0,On Track
+TSK-1295,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,12.0,0.71,in_progress,0,On Track
+TSK-1296,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,44.4,1.0,completed,1,At Risk
+TSK-1297,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,36.1,0.47,in_progress,0,Need Attention
+TSK-1298,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,17.1,0.84,in_progress,0,On Track
+TSK-1299,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,3.3,0.0,pending,0,On Track
+TSK-1300,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,24.4,0.32,in_progress,0,On Track
+TSK-1301,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,50.3,1.0,completed,1,At Risk
+TSK-1302,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,36.1,0.21,in_progress,1,At Risk
+TSK-1303,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,12.1,0.24,in_progress,0,On Track
+TSK-1304,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,13.4,0.0,pending,0,On Track
+TSK-1305,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,14.0,0.0,pending,0,On Track
+TSK-1306,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,2.0,0.0,pending,0,On Track
+TSK-1307,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,42.3,0.59,in_progress,0,On Track
+TSK-1308,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,8.4,0.47,in_progress,0,On Track
+TSK-1309,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,28.7,1.0,completed,0,On Track
+TSK-1310,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,31.3,1.0,completed,1,At Risk
+TSK-1311,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,33.5,0.39,in_progress,1,At Risk
+TSK-1312,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.4,1.0,completed,1,At Risk
+TSK-1313,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,51.7,1.0,completed,1,At Risk
+TSK-1314,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,56.1,1.0,completed,1,At Risk
+TSK-1315,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,43.5,1.0,completed,1,At Risk
+TSK-1316,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,41.3,1.0,completed,1,At Risk
+TSK-1317,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.1,1.0,completed,0,On Track
+TSK-1318,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,31.1,0.89,in_progress,1,At Risk
+TSK-1319,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,40.9,1.0,completed,0,On Track
+TSK-1320,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,2.1,0.0,pending,0,On Track
+TSK-1321,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,16.6,0.0,in_progress,0,On Track
+TSK-1322,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,38.5,1.0,completed,1,At Risk
+TSK-1323,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,26.1,1.0,completed,0,On Track
+TSK-1324,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,19.4,0.5,in_progress,0,On Track
+TSK-1325,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,24.7,1.0,completed,0,On Track
+TSK-1326,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,29.7,0.8,in_progress,1,At Risk
+TSK-1327,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,0.3,0.0,pending,0,On Track
+TSK-1328,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,23.5,1.0,completed,0,On Track
+TSK-1329,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,20.2,0.38,in_progress,0,Need Attention
+TSK-1330,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,33.7,0.17,in_progress,0,Need Attention
+TSK-1331,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,14.2,0.21,in_progress,0,On Track
+TSK-1332,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,33.0,1.0,completed,1,At Risk
+TSK-1333,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,28.7,1.0,completed,0,On Track
+TSK-1334,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,14.9,0.32,in_progress,0,On Track
+TSK-1335,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,50.7,1.0,completed,1,At Risk
+TSK-1336,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,57.4,1.0,completed,1,At Risk
+TSK-1337,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,57.6,1.0,completed,1,At Risk
+TSK-1338,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,10.8,0.0,pending,0,On Track
+TSK-1339,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,27.9,1.0,completed,1,At Risk
+TSK-1340,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,1.1,0.0,pending,0,On Track
+TSK-1341,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,17.8,0.39,in_progress,0,On Track
+TSK-1342,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.6,1.0,completed,0,On Track
+TSK-1343,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,65.1,1.0,completed,1,At Risk
+TSK-1344,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,18.5,0.85,in_progress,0,On Track
+TSK-1345,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,21.9,1.0,completed,0,On Track
+TSK-1346,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,17.4,0.95,in_progress,0,On Track
+TSK-1347,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.7,0.0,pending,0,Need Attention
+TSK-1348,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,28.0,0.78,in_progress,0,On Track
+TSK-1349,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,53.3,1.0,completed,1,At Risk
+TSK-1350,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,53.0,0.32,in_progress,1,At Risk
+TSK-1351,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,14.2,0.79,in_progress,0,On Track
+TSK-1352,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,12.0,0.0,pending,0,On Track
+TSK-1353,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,22.9,0.0,in_progress,0,Need Attention
+TSK-1354,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,27.1,1.0,completed,1,At Risk
+TSK-1355,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,33.2,0.33,in_progress,1,At Risk
+TSK-1356,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,57.5,1.0,completed,1,At Risk
+TSK-1357,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,40.1,1.0,completed,1,At Risk
+TSK-1358,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,20.3,0.32,in_progress,0,On Track
+TSK-1359,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,33.5,1.0,completed,1,At Risk
+TSK-1360,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,24.2,1.0,completed,0,On Track
+TSK-1361,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,46.2,0.7,in_progress,1,At Risk
+TSK-1362,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,39.2,1.0,completed,1,At Risk
+TSK-1363,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,10.1,0.49,in_progress,0,On Track
+TSK-1364,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,36.9,1.0,completed,0,On Track
+TSK-1365,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,22.1,0.0,pending,0,Need Attention
+TSK-1366,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,42.4,1.0,completed,1,At Risk
+TSK-1367,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,25.9,0.4,in_progress,0,Need Attention
+TSK-1368,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,21.1,0.0,pending,0,Need Attention
+TSK-1369,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,8.1,0.0,pending,0,On Track
+TSK-1370,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,54.1,1.0,completed,1,At Risk
+TSK-1371,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,3.0,0.0,pending,0,On Track
+TSK-1372,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,42.8,1.0,completed,1,At Risk
+TSK-1373,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,22.0,0.12,in_progress,0,Need Attention
+TSK-1374,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,7.3,0.0,pending,0,On Track
+TSK-1375,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,8.0,0.9,in_progress,0,On Track
+TSK-1376,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,37.4,0.19,in_progress,1,At Risk
+TSK-1377,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,19.7,1.0,completed,0,On Track
+TSK-1378,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,23.9,1.0,completed,0,On Track
+TSK-1379,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,47.9,0.0,in_progress,1,At Risk
+TSK-1380,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,19.7,0.0,pending,0,On Track
+TSK-1381,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,23.4,1.0,completed,0,On Track
+TSK-1382,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,23.7,0.84,in_progress,0,On Track
+TSK-1383,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,7.0,0.32,in_progress,0,On Track
+TSK-1384,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,48.5,1.0,completed,1,At Risk
+TSK-1385,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,36.5,0.62,in_progress,1,At Risk
+TSK-1386,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,10.2,0.0,pending,0,On Track
+TSK-1387,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,34.0,1.0,completed,1,At Risk
+TSK-1388,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,24.9,0.0,pending,0,Need Attention
+TSK-1389,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,16.6,0.0,pending,0,On Track
+TSK-1390,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,36.5,1.0,completed,0,On Track
+TSK-1391,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,32.2,0.49,in_progress,0,Need Attention
+TSK-1392,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,25.9,0.44,in_progress,1,At Risk
+TSK-1393,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,8.8,0.0,pending,0,On Track
+TSK-1394,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,53.2,1.0,completed,1,At Risk
+TSK-1395,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,19.5,0.0,pending,0,On Track
+TSK-1396,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,55.6,0.08,in_progress,1,At Risk
+TSK-1397,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,32.3,1.0,completed,1,At Risk
+TSK-1398,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,22.3,0.49,in_progress,0,Need Attention
+TSK-1399,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,40.7,1.0,completed,0,On Track
+TSK-1400,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,23.1,1.0,completed,0,On Track
+TSK-1401,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,23.1,1.0,completed,0,On Track
+TSK-1402,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,17.2,0.0,pending,0,On Track
+TSK-1403,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,44.2,1.0,completed,1,At Risk
+TSK-1404,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,21.9,0.0,pending,0,On Track
+TSK-1405,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,42.2,1.0,completed,1,At Risk
+TSK-1406,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,26.7,1.0,completed,0,On Track
+TSK-1407,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,35.8,0.38,in_progress,0,Need Attention
+TSK-1408,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,38.0,1.0,completed,1,At Risk
+TSK-1409,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,5.9,0.0,pending,0,On Track
+TSK-1410,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,44.2,1.0,completed,1,At Risk
+TSK-1411,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,23.5,0.0,pending,0,Need Attention
+TSK-1412,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,20.8,0.69,in_progress,0,On Track
+TSK-1413,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,25.6,1.0,completed,1,At Risk
+TSK-1414,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,17.6,0.0,pending,0,On Track
+TSK-1415,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,35.7,1.0,completed,1,At Risk
+TSK-1416,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,14.5,0.0,pending,0,On Track
+TSK-1417,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,0.7,0.0,pending,0,On Track
+TSK-1418,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,33.7,1.0,completed,0,On Track
+TSK-1419,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,30.8,1.0,completed,1,At Risk
+TSK-1420,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,36.8,1.0,completed,1,At Risk
+TSK-1421,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,23.1,0.64,in_progress,0,On Track
+TSK-1422,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,38.9,1.0,completed,0,On Track
+TSK-1423,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,20.9,0.88,in_progress,0,On Track
+TSK-1424,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,25.2,1.0,completed,0,On Track
+TSK-1425,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,21.4,0.66,in_progress,0,On Track
+TSK-1426,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,17.8,1.0,completed,0,On Track
+TSK-1427,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,22.6,1.0,completed,0,On Track
+TSK-1428,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,22.1,0.37,in_progress,0,Need Attention
+TSK-1429,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,50.1,0.51,in_progress,1,At Risk
+TSK-1430,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,30.6,1.0,completed,0,On Track
+TSK-1431,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,54.8,0.75,in_progress,1,At Risk
+TSK-1432,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,32.0,1.0,completed,0,On Track
+TSK-1433,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,11.2,0.24,in_progress,0,On Track
+TSK-1434,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,4.6,0.0,pending,0,On Track
+TSK-1435,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,27.1,0.51,in_progress,0,On Track
+TSK-1436,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,32.6,1.0,completed,0,On Track
+TSK-1437,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,25.1,0.26,in_progress,0,Need Attention
+TSK-1438,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,25.5,0.43,in_progress,1,At Risk
+TSK-1439,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,7.1,0.95,in_progress,0,On Track
+TSK-1440,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,6.2,0.0,pending,0,On Track
+TSK-1441,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,3.3,0.0,pending,0,On Track
+TSK-1442,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,21.7,1.0,completed,0,On Track
+TSK-1443,Cleaning Area Gym,Cleaning Pagi Sebelum Gym Buka,Pagi (06:00-09:00),45,53.3,1.0,completed,1,At Risk
+TSK-1444,Pengecekan Alat Fitness,Sanitasi & Cek Alat Kardio,Siang (11:00-14:00),30,42.6,1.0,completed,1,At Risk
+TSK-1445,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,11.6,0.0,pending,0,On Track
+TSK-1446,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,24.7,1.0,completed,0,On Track
+TSK-1447,Cleaning Area Gym,Cleaning Penutupan Malam,Malam (19:00-21:00),40,36.0,0.83,in_progress,0,On Track
+TSK-1448,Cleaning Area Gym,Pembersihan Kamar Mandi & Locker,Siang (11:00-14:00),30,22.1,1.0,completed,0,On Track
+TSK-1449,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,15.1,0.0,pending,0,On Track
+TSK-1450,Pengecekan Alat Fitness,Pengecekan Rak Dumbbell & Matras,Sore (15:00-18:00),25,20.4,1.0,completed,0,On Track

@@ -1,0 +1,16 @@
+# Dependencies & Python Virtual Environment
+node_modules/
+venv/
+__pycache__/
+*.pyc
+
+# Environment Variables (Kredensial Lokal)
+.env
+backend/.env
+ai-ds/.env
+frontend/.env
+
+# Build & Editor
+frontend/dist/
+.vscode/
+.DS_Store
