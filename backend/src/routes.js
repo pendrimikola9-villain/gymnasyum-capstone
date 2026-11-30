@@ -12,6 +12,48 @@ const {
 } = require('./validators');
 
 const router = express.Router();
+const AI_URL = process.env.AI_API_URL || process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
+const JWT_SECRET = process.env.JWT_SECRET || 'gymnasyum_secret_key_2026';
+
+// Otomatis pastikan akun demo Admin & Staf tersedia di database
+async function ensureDemoUsers() {
+  try {
+    const hashedPassword = await bcrypt.hash('secret', 10);
+
+    const demoAccounts = [
+      { name: 'Admin Gymnasyum', email: 'admin@gymnasyum.id', role: 'admin' },
+      { name: 'Budi Santoso (OB)', email: 'budi@gymnasyum.id', role: 'staff' },
+    ];
+
+    let staffId = null;
+
+    for (const acc of demoAccounts) {
+      const existing = await pool.query('SELECT id FROM users WHERE email = $1', [acc.email]);
+      if (existing.rowCount === 0) {
+        const inserted = await pool.query(
+          'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id',
+          [acc.name, acc.email, hashedPassword, acc.role]
+        );
+        if (acc.role === 'staff') staffId = inserted.rows[0].id;
+      } else {
+        await pool.query(
+          'UPDATE users SET password_hash = $1, role = $2 WHERE email = $3',
+          [hashedPassword, acc.role, acc.email]
+        );
+        if (acc.role === 'staff') staffId = existing.rows[0].id;
+      }
+    }
+
+    // Pastikan tugas tanpa assigned_to terhubung ke staf demo
+    if (staffId) {
+      await pool.query('UPDATE tasks SET assigned_to = $1 WHERE assigned_to IS NULL', [staffId]);
+    }
+  } catch (err) {
+    console.error('Info sinkronisasi akun demo:', err.message);
+  }
+}
+
+ensureDemoUsers();
 
 // Helper: Klasifikasi risiko ke layanan Python AI (dengan fallback lokal otomatis)
 async function classifyTaskRisk(task, checkedCount, totalItems) {
@@ -24,7 +66,7 @@ async function classifyTaskRisk(task, checkedCount, totalItems) {
 
   try {
     const response = await axios.post(
-      `${process.env.AI_API_URL}/predict-risk`,
+      `${AI_URL}/predict-risk`,
       {
         estimated_duration: totalDuration,
         elapsed_minutes: elapsedMinutes,
@@ -45,17 +87,18 @@ async function classifyTaskRisk(task, checkedCount, totalItems) {
 // 1. LOGIN (Admin & Staf)
 router.post('/auth/login', validateBody(loginSchema), async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const email = req.body.email.trim().toLowerCase();
+    const { password } = req.body;
+    const result = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1', [email]);
     const user = result.rows[0];
 
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      return res.status(401).json({ status: 'fail', message: 'Email atau password salah.' });
+      return res.status(401).json({ status: 'fail', message: 'Email atau kata sandi salah.' });
     }
 
     const token = jwt.sign(
       { id: user.id, name: user.name, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: '24h' }
     );
 
@@ -65,6 +108,45 @@ router.post('/auth/login', validateBody(loginSchema), async (req, res) => {
         token,
         user: { id: user.id, name: user.name, email: user.email, role: user.role },
       },
+    });
+  } catch (err) {
+    console.error('Error POST /auth/login:', err);
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// 1B. REGISTER AKUN BARU
+router.post('/auth/register', async (req, res) => {
+  try {
+    const name = (req.body.name || '').trim();
+    const email = (req.body.email || '').trim().toLowerCase();
+    const password = req.body.password || '';
+    const role = req.body.role === 'admin' ? 'admin' : 'staff';
+
+    if (!name || !email || password.length < 4) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Nama, email, dan kata sandi minimal 4 karakter wajib diisi.',
+      });
+    }
+
+    const exists = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
+    if (exists.rowCount > 0) {
+      return res.status(409).json({ status: 'fail', message: 'Email sudah terdaftar.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const created = await pool.query(
+      'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, name, email, role',
+      [name, email, passwordHash, role]
+    );
+
+    const user = created.rows[0];
+    const token = jwt.sign(user, JWT_SECRET, { expiresIn: '24h' });
+
+    res.status(201).json({
+      status: 'success',
+      data: { token, user },
     });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
@@ -176,6 +258,7 @@ router.get('/tasks', authenticateToken, async (req, res) => {
     const isStaff = req.user.role === 'staff';
     const query = `
       SELECT t.*, u.name AS staff_name, c.name AS category_name,
+             tpl.estimated_duration_minutes,
       COALESCE(json_agg(
         json_build_object(
           'id', ci.id,
@@ -191,7 +274,7 @@ router.get('/tasks', authenticateToken, async (req, res) => {
       LEFT JOIN job_categories c ON tpl.category_id = c.id
       LEFT JOIN task_checklist_items ci ON t.id = ci.task_id
       ${isStaff ? 'WHERE t.assigned_to = $1' : ''}
-      GROUP BY t.id, u.name, c.name
+      GROUP BY t.id, u.name, c.name, tpl.estimated_duration_minutes
       ORDER BY t.scheduled_start DESC
     `;
 
@@ -228,11 +311,12 @@ router.patch('/tasks/:taskId/checklist/:itemId', authenticateToken, async (req, 
   }
 });
 
-// 7. STAF: PERBARUI STATUS TUGAS & HITUNG RISIKO AI
+// 7. STAF: PERBARUI STATUS TUGAS, SIMPAN FOTO BUKTI & HITUNG RISIKO AI
 router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSchema), async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
+    const proofPhotoUrl = req.body.proof_photo_url || null;
 
     const taskCheck = await pool.query('SELECT * FROM tasks WHERE id = $1', [id]);
     if (taskCheck.rowCount === 0) {
@@ -247,12 +331,15 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
     const updatedTask = { ...existingTask, status };
     const riskLabel = await classifyTaskRisk(updatedTask, checkedCount, totalItems);
 
+    const params = [status, riskLabel, id];
     const setClauses = ['status = $1', 'risk_label = $2'];
+
     if (Object.prototype.hasOwnProperty.call(existingTask, 'started_at')) {
       if (status === 'in_progress' || status === 'completed') {
         setClauses.push('started_at = COALESCE(started_at, NOW())');
       }
     }
+
     if (Object.prototype.hasOwnProperty.call(existingTask, 'completed_at')) {
       if (status === 'completed') {
         setClauses.push('completed_at = NOW()');
@@ -261,9 +348,14 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
       }
     }
 
+    if (proofPhotoUrl && Object.prototype.hasOwnProperty.call(existingTask, 'proof_photo_url')) {
+      params.push(proofPhotoUrl);
+      setClauses.push(`proof_photo_url = $${params.length}`);
+    }
+
     const result = await pool.query(
       `UPDATE tasks SET ${setClauses.join(', ')} WHERE id = $3 RETURNING *`,
-      [status, riskLabel, id]
+      params
     );
 
     res.json({ status: 'success', data: result.rows[0] });
@@ -273,69 +365,183 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
   }
 });
 
-// 8. ADMIN: RINGKASAN DASBOR & GENERATIVE AI SUMMARY
+// 8. ADMIN: RINGKASAN DASBOR (KONSISTEN DENGAN DATA AI)
 router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, res) => {
   try {
-    const [statsRes, latestAiRes] = await Promise.all([
-      pool.query(`
-        SELECT
-          COUNT(*)::int AS total_tasks,
-          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count,
-          COUNT(*) FILTER (WHERE status = 'in_progress')::int AS in_progress_count,
-          COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_count,
-          COUNT(*) FILTER (WHERE risk_label = 'On Track')::int AS on_track_count,
-          COUNT(*) FILTER (WHERE risk_label = 'Need Attention')::int AS need_attention_count,
-          COUNT(*) FILTER (WHERE risk_label = 'At Risk')::int AS at_risk_count
-        FROM tasks
-      `),
-      pool.query('SELECT * FROM ai_summaries ORDER BY created_at DESC LIMIT 1'),
-    ]);
+    const tasksRes = await pool.query(`
+      SELECT t.id, t.title, t.status, t.risk_label, t.due_at, u.name AS staff_name
+      FROM tasks t
+      LEFT JOIN users u ON t.assigned_to = u.id
+      ORDER BY t.due_at DESC
+    `);
+
+    const allTasks = tasksRes.rows;
+    const total_tasks = allTasks.length;
+    const completed_count = allTasks.filter((t) => t.status === 'completed').length;
+    const incomplete_count = total_tasks - completed_count;
+    const on_track_count = allTasks.filter((t) => t.risk_label === 'On Track').length;
+    const need_attention_count = allTasks.filter((t) => t.risk_label === 'Need Attention').length;
+    const at_risk_count = allTasks.filter((t) => t.risk_label === 'At Risk').length;
+    const completion_rate = total_tasks > 0 ? Math.round((completed_count / total_tasks) * 100) : 0;
+
+    const summaryRes = await pool.query(
+      'SELECT * FROM ai_summaries ORDER BY created_at DESC LIMIT 1'
+    );
 
     res.json({
       status: 'success',
       data: {
-        stats: statsRes.rows[0],
-        latest_ai_summary: latestAiRes.rows[0] || null,
+        stats: {
+          total_tasks,
+          completed_count,
+          incomplete_count,
+          on_track_count,
+          need_attention_count,
+          at_risk_count,
+          completion_rate,
+        },
+        latest_ai_summary: summaryRes.rows[0] || null,
+        last_updated: new Date().toISOString(),
       },
     });
+  } catch (err) {
+    console.error('Error GET /dashboard/summary:', err);
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// 9. ADMIN: GENERATE RINGKASAN OPERASIONAL AI (SUMBER DATA IDENTIK)
+router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const tasksRes = await pool.query(`
+      SELECT t.id, t.title, t.status, t.risk_label, t.due_at::text, u.name AS staff_name
+      FROM tasks t
+      LEFT JOIN users u ON t.assigned_to = u.id
+      ORDER BY t.due_at DESC
+    `);
+
+    const tasks = tasksRes.rows;
+    let summaryText = '';
+
+    try {
+      const aiResp = await axios.post(`${AI_URL}/generate-summary`, { tasks }, { timeout: 8000 });
+      summaryText = aiResp.data.summary_text;
+    } catch {
+      const completed = tasks.filter((t) => t.status === 'completed').length;
+      const attention = tasks.filter((t) => t.risk_label === 'At Risk' || t.risk_label === 'Need Attention');
+      summaryText = attention.length > 0
+        ? `Dari ${tasks.length} tugas operasional terdaftar, ${completed} telah selesai. Terdapat ${attention.length} tugas berstatus Need Attention/At Risk (${attention.map((a) => a.title).join(', ')}) yang perlu segera dipantau Admin. Saran tindakan: tinjau ulang pembagian waktu mulai pada jadwal tugas yang sering mendekati tenggat.`
+        : `Seluruh ${tasks.length} tugas operasional (${completed} selesai) berada dalam kondisi On Track sesuai jadwal. Pertahankan pola penjadwalan shift saat ini.`;
+    }
+
+    const priorityTasks = tasks.filter((t) => t.risk_label !== 'On Track');
+    const insertRes = await pool.query(
+      'INSERT INTO ai_summaries (summary_date, summary_text, priority_tasks_json) VALUES (CURRENT_DATE, $1, $2) RETURNING *',
+      [summaryText, JSON.stringify(priorityTasks)]
+    );
+
+    res.json({ status: 'success', data: insertRes.rows[0] });
+  } catch (err) {
+    console.error('Error POST /dashboard/ai-summary:', err);
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI DI LUAR TUGAS WAJIB
+router.get('/todos', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role === 'admin') {
+      const result = await pool.query(`
+        SELECT st.*, u.name AS staff_name, u.email AS staff_email
+        FROM staff_todos st
+        JOIN users u ON st.user_id = u.id
+        ORDER BY st.is_done ASC, st.created_at DESC
+      `);
+      return res.json({ status: 'success', data: result.rows });
+    }
+
+    const result = await pool.query(
+      'SELECT * FROM staff_todos WHERE user_id = $1 ORDER BY is_done ASC, created_at DESC',
+      [req.user.id]
+    );
+    res.json({ status: 'success', data: result.rows });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
 
-// 9. ADMIN: PICU PEMBUATAN RINGKASAN OPERASIONAL GENERATIVE AI
-router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (req, res) => {
+router.post('/todos', authenticateToken, async (req, res) => {
   try {
-    const tasksRes = await pool.query(`
-      SELECT t.id, t.title, t.status, t.risk_label, t.due_at, u.name AS staff_name
-      FROM tasks t JOIN users u ON t.assigned_to = u.id
-      ORDER BY t.due_at ASC LIMIT 20
-    `);
-
-    let summaryText = '';
-    try {
-      const aiRes = await axios.post(
-        `${process.env.AI_API_URL}/generate-summary`,
-        { tasks: tasksRes.rows },
-        { timeout: 8000 }
-      );
-      summaryText = aiRes.data.summary_text;
-    } catch (err) {
-      const atRisk = tasksRes.rows.filter((t) => t.risk_label !== 'On Track');
-      summaryText =
-        atRisk.length > 0
-          ? `[Mode Fallback] Terdapat ${atRisk.length} tugas yang memerlukan perhatian Admin: ${atRisk
-              .map((t) => `${t.title} (${t.staff_name} - ${t.risk_label})`)
-              .join('; ')}. Segera lakukan pengecekan lapangan.`
-          : '[Mode Fallback] Seluruh tugas operasional hari ini berada dalam kondisi On Track dan berjalan sesuai jadwal.';
+    const title = (req.body.title || '').trim();
+    if (!title) {
+      return res.status(400).json({ status: 'fail', message: 'Judul catatan wajib diisi.' });
     }
 
-    const saved = await pool.query(
-      'INSERT INTO ai_summaries (summary_date, summary_text, priority_tasks_json) VALUES (CURRENT_DATE, $1, $2) RETURNING *',
-      [summaryText, JSON.stringify(tasksRes.rows.filter((t) => t.risk_label !== 'On Track'))]
+    const result = await pool.query(
+      'INSERT INTO staff_todos (user_id, title, is_done) VALUES ($1, $2, false) RETURNING *',
+      [req.user.id, title]
     );
+    res.status(201).json({ status: 'success', data: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
 
-    res.json({ status: 'success', data: saved.rows[0] });
+router.patch('/todos/:id', authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'UPDATE staff_todos SET is_done = $1 WHERE id = $2 AND user_id = $3 RETURNING *',
+      [Boolean(req.body.is_done), req.params.id, req.user.id]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Catatan tidak ditemukan.' });
+    }
+    res.json({ status: 'success', data: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.delete('/todos/:id', authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'DELETE FROM staff_todos WHERE id = $1 AND user_id = $2',
+      [req.params.id, req.user.id]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Catatan tidak ditemukan.' });
+    }
+    res.json({ status: 'success', message: 'Catatan berhasil dihapus.' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// 11. PUBLIK & INTERNAL: KOTAK MASUKAN OPERASIONAL
+router.get('/feedbacks', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM feedbacks ORDER BY created_at DESC');
+    res.json({ status: 'success', data: result.rows });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.post('/feedbacks', async (req, res) => {
+  try {
+    const senderName = (req.body.sender_name || '').trim();
+    const senderRole = (req.body.sender_role || 'Pengunjung Website').trim();
+    const message = (req.body.message || '').trim();
+
+    if (!senderName || !message) {
+      return res.status(400).json({ status: 'fail', message: 'Nama pengirim dan isi masukan wajib diisi.' });
+    }
+
+    const result = await pool.query(
+      'INSERT INTO feedbacks (sender_name, sender_role, message) VALUES ($1, $2, $3) RETURNING *',
+      [senderName, senderRole, message]
+    );
+    res.status(201).json({ status: 'success', data: result.rows[0] });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
   }

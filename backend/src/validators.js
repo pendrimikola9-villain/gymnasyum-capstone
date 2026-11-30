@@ -22,6 +22,7 @@ const createTaskSchema = Joi.object({
 
 const updateStatusSchema = Joi.object({
   status: Joi.string().valid('pending', 'in_progress', 'completed').required(),
+  proof_photo_url: Joi.string().allow('', null).optional(),
 });
 
 module.exports = {

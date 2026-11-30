@@ -1,12 +1,14 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
+const dbPassword = process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '';
+
 const pool = new Pool({
-  user: process.env.PGUSER,
-  password: process.env.PGPASSWORD,
-  database: process.env.PGDATABASE,
-  host: process.env.PGHOST,
-  port: process.env.PGPORT,
+  user: process.env.PGUSER || process.env.DB_USER || 'postgres',
+  password: String(dbPassword),
+  database: process.env.PGDATABASE || process.env.DB_NAME || 'gymnasyum_db',
+  host: process.env.PGHOST || process.env.DB_HOST || 'localhost',
+  port: Number(process.env.PGPORT || process.env.DB_PORT || 5432),
 });
 
 module.exports = pool;
