@@ -10,12 +10,14 @@ import {
   X,
   CheckSquare,
   Square,
+  MessageSquare,
+  ListTodo,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
 
 const CARD_CLASS =
-  'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)]';
+  'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_8px_24px_rgba(37,99,235,0.09)]';
 
 function compressImageFile(file) {
   return new Promise((resolve, reject) => {
@@ -47,6 +49,7 @@ export default function StaffView({ user, activeMenu }) {
   const [photoPreviews, setPhotoPreviews] = useState({});
   const [submittingTaskId, setSubmittingTaskId] = useState(null);
 
+  const [myFeedbacks, setMyFeedbacks] = useState([]);
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [sendingFeedback, setSendingFeedback] = useState(false);
   const [notice, setNotice] = useState({ text: '', error: false });
@@ -72,9 +75,19 @@ export default function StaffView({ user, activeMenu }) {
     }
   };
 
+  const fetchMyFeedbacks = async () => {
+    try {
+      const res = await api.get('/feedbacks');
+      setMyFeedbacks(res.data.data || []);
+    } catch {
+      setMyFeedbacks([]);
+    }
+  };
+
   useEffect(() => {
     fetchTasks();
     fetchTodos();
+    fetchMyFeedbacks();
   }, []);
 
   const handleToggleChecklist = async (taskId, itemId, currentChecked) => {
@@ -134,6 +147,7 @@ export default function StaffView({ user, activeMenu }) {
     try {
       await api.post('/todos', { title: newTodo.trim() });
       setNewTodo('');
+      setNotice({ text: 'Catatan tugas mandiri berhasil ditambahkan.', error: false });
       fetchTodos();
     } catch (err) {
       setNotice({ text: err.response?.data?.message || 'Gagal menambah catatan.', error: true });
@@ -173,6 +187,7 @@ export default function StaffView({ user, activeMenu }) {
         text: 'Masukan Anda berhasil dikirim ke Kotak Masukan Admin.',
         error: false,
       });
+      fetchMyFeedbacks();
     } catch (err) {
       setNotice({ text: err.response?.data?.message || 'Gagal mengirim masukan.', error: true });
     } finally {
@@ -182,6 +197,10 @@ export default function StaffView({ user, activeMenu }) {
 
   const activeTasks = tasks.filter((t) => t.status !== 'completed');
   const completedTasks = tasks.filter((t) => t.status === 'completed');
+
+  const activeTodos = todos.filter((t) => !t.is_done);
+  const doneTodos = todos.filter((t) => t.is_done);
+  const resolvedFeedbackCount = myFeedbacks.filter((f) => f.status === 'resolved').length;
 
   return (
     <div className="space-y-6">
@@ -375,114 +394,260 @@ export default function StaffView({ user, activeMenu }) {
         </div>
       )}
 
-      {/* ==================== MENU 2: TO-DO LIST MANDIRI ==================== */}
+      {/* ==================== MENU 2: TO-DO LIST MANDIRI (FULL-WIDTH PROPORTIONAL) ==================== */}
       {activeMenu === 'todos' && (
-        <div className="max-w-2xl space-y-5">
-          <div className={`${CARD_CLASS} p-5`}>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">To-Do List Mandiri Staf</h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Catatan pekerjaan tambahan pribadi Anda di luar jadwal checklist wajib (juga dapat dipantau Admin).
-            </p>
+        <div className="w-full space-y-6">
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#2563EB]">
+                <ListTodo className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                  To-Do List Mandiri Staf
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Catatan pekerjaan tambahan inisiatif Anda di luar jadwal checklist wajib (terpantau oleh Admin).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
+                Aktif: {activeTodos.length}
+              </span>
+              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
+                Selesai: {doneTodos.length}
+              </span>
+            </div>
           </div>
 
-          <form onSubmit={handleAddTodo} className="flex gap-2">
+          <form onSubmit={handleAddTodo} className={`${CARD_CLASS} p-4 flex flex-col sm:flex-row gap-2.5`}>
             <input
               type="text"
-              placeholder="Tulis catatan pekerjaan tambahan (misal: Rapikan gudang alat pel)..."
+              placeholder="Tulis catatan pekerjaan tambahan (misal: Rapikan stok handuk dan cairan disinfektan di gudang)..."
               value={newTodo}
               onChange={(e) => setNewTodo(e.target.value)}
-              className="flex-1 border border-blue-200 rounded-xl px-3.5 py-2.5 text-sm bg-white shadow-xs focus:border-[#2563EB] focus:outline-none"
+              className="flex-1 border border-blue-200 rounded-xl px-4 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
               required
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition"
             >
-              <Plus className="w-4 h-4" /> Tambah
+              <Plus className="w-4 h-4" /> Tambah Catatan
             </button>
           </form>
 
-          <div className="space-y-2.5">
-            {todos.length === 0 ? (
-              <p className={`${CARD_CLASS} text-xs text-slate-500 p-6 text-center`}>
-                Belum ada catatan to-do mandiri.
-              </p>
-            ) : (
-              todos.map((todo) => (
-                <div
-                  key={todo.id}
-                  className={`${CARD_CLASS} p-3.5 flex items-center justify-between gap-3`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTodo(todo)}
-                    className="flex items-center gap-2.5 text-left text-xs sm:text-sm flex-1"
-                  >
-                    {todo.is_done ? (
-                      <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0" />
-                    ) : (
-                      <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                    )}
-                    <span className={todo.is_done ? 'line-through text-slate-400' : 'text-slate-800'}>
-                      {todo.title}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteTodo(todo.id)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+          <div className="grid lg:grid-cols-2 gap-6">
+            {/* Kolom Kiri: Catatan Aktif */}
+            <div className={`${CARD_CLASS} p-5 space-y-3`}>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <h2 className="font-bold text-sm text-[#172554]">
+                  Daftar Pekerjaan Aktif ({activeTodos.length})
+                </h2>
+                <span className="text-[11px] text-slate-400">Klik untuk menandai selesai</span>
+              </div>
+
+              {activeTodos.length === 0 ? (
+                <p className="text-xs text-slate-500 bg-[#F4F8FD] p-5 rounded-xl text-center border border-blue-100">
+                  Belum ada catatan aktif. Tambahkan tugas mandiri baru melalui kolom di atas.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {activeTodos.map((todo) => (
+                    <div
+                      key={todo.id}
+                      className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-100 hover:border-[#2563EB] flex items-center justify-between gap-3 transition"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTodo(todo)}
+                        className="flex items-start gap-2.5 text-left text-xs sm:text-sm flex-1"
+                      >
+                        <Square className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-slate-800">{todo.title}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Ditambahkan: {formatDateTime(todo.created_at)}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTodo(todo.id)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))
-            )}
+              )}
+            </div>
+
+            {/* Kolom Kanan: Catatan Sudah Selesai */}
+            <div className={`${CARD_CLASS} p-5 space-y-3`}>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <h2 className="font-bold text-sm text-[#0D9488]">
+                  Sudah Dikerjakan ({doneTodos.length})
+                </h2>
+                <span className="text-[11px] text-slate-400">Tersimpan sebagai riwayat</span>
+              </div>
+
+              {doneTodos.length === 0 ? (
+                <p className="text-xs text-slate-500 bg-[#F8FAFC] p-5 rounded-xl text-center border border-slate-200/80">
+                  Belum ada catatan mandiri yang ditandai selesai.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {doneTodos.map((todo) => (
+                    <div
+                      key={todo.id}
+                      className="p-3.5 rounded-xl bg-teal-50/60 border border-teal-200 flex items-center justify-between gap-3 transition"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTodo(todo)}
+                        className="flex items-start gap-2.5 text-left text-xs sm:text-sm flex-1"
+                      >
+                        <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
+                        <span className="line-through text-slate-500">{todo.title}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTodo(todo.id)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* ==================== MENU 3: KIRIM MASUKAN KE ADMIN ==================== */}
+      {/* ==================== MENU 3: KIRIM MASUKAN & STATUS BALASAN ADMIN ==================== */}
       {activeMenu === 'feedback' && (
-        <div className="max-w-xl space-y-5">
-          <div className={`${CARD_CLASS} p-5`}>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">Kirim Masukan ke Admin</h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Laporkan kendala perlengkapan kebersihan, kerusakan alat gym, atau saran jadwal kerja.
-            </p>
+        <div className="w-full space-y-6">
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                Kotak Masukan & Status Tindak Lanjut Admin
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Laporkan kendala perlengkapan kebersihan atau kerusakan alat gym dan pantau balasan dari Admin.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
+                Sudah Diatasi: {resolvedFeedbackCount} dari {myFeedbacks.length}
+              </span>
+            </div>
           </div>
 
-          <form onSubmit={handleSendFeedback} className={`${CARD_CLASS} p-6 space-y-4`}>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Pengirim</label>
-              <input
-                type="text"
-                value={`${user.name} (Staf Operasional)`}
-                disabled
-                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-[#F4F8FD] text-slate-500"
-              />
-            </div>
+          <div className="grid lg:grid-cols-5 gap-6 items-start">
+            {/* Kolom Kiri (2/5): Form Kirim Laporan Baru */}
+            <form onSubmit={handleSendFeedback} className={`${CARD_CLASS} lg:col-span-2 p-6 space-y-4`}>
+              <h2 className="font-bold text-base text-[#172554]">Kirim Laporan / Masukan Baru</h2>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Pengirim</label>
+                <input
+                  type="text"
+                  value={`${user.name} (Staf Operasional)`}
+                  disabled
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-[#F4F8FD] text-slate-500"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Isi Laporan / Masukan</label>
-              <textarea
-                rows="4"
-                placeholder="Contoh: Cairan pembersih kaca dan kain lap mikrofiber di lantai 2 perlu ditambah..."
-                value={feedbackMsg}
-                onChange={(e) => setFeedbackMsg(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
-                required
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Isi Laporan / Kendala Lapangan
+                </label>
+                <textarea
+                  rows="4"
+                  placeholder="Contoh: Cairan pembersih kaca dan kain lap mikrofiber di lantai 2 perlu ditambah..."
+                  value={feedbackMsg}
+                  onChange={(e) => setFeedbackMsg(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                  required
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={sendingFeedback}
-              className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold"
-            >
-              <Send className="w-4 h-4" />
-              {sendingFeedback ? 'Mengirim...' : 'Kirim Masukan Sekarang'}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={sendingFeedback}
+                className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition"
+              >
+                <Send className="w-4 h-4" />
+                {sendingFeedback ? 'Mengirim...' : 'Kirim Masukan Sekarang'}
+              </button>
+            </form>
+
+            {/* Kolom Kanan (3/5): Daftar Riwayat Laporan & Balasan Admin */}
+            <div className={`${CARD_CLASS} lg:col-span-3 p-6 space-y-4`}>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 className="font-bold text-base text-[#172554]">
+                  Riwayat Laporan Saya ({myFeedbacks.length})
+                </h2>
+                <span className="text-[11px] text-slate-400">Otomatis diperbarui saat Admin membalas</span>
+              </div>
+
+              {myFeedbacks.length === 0 ? (
+                <p className="text-xs text-slate-500 bg-[#F4F8FD] p-6 rounded-xl text-center border border-blue-100">
+                  Anda belum pernah mengirimkan laporan atau masukan.
+                </p>
+              ) : (
+                <div className="space-y-3.5">
+                  {myFeedbacks.map((fb) => {
+                    const isResolved = (fb.status || 'pending') === 'resolved';
+                    return (
+                      <div
+                        key={fb.id}
+                        className={`p-4 rounded-xl border-l-4 border space-y-2.5 transition ${
+                          isResolved
+                            ? 'bg-teal-50/30 border-teal-200 border-l-[#0D9488]'
+                            : 'bg-[#F8FAFC] border-slate-200 border-l-[#F59E0B]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
+                            <MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />
+                            Dikirim: {formatDateTime(fb.created_at)}
+                          </span>
+
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                              isResolved
+                                ? 'bg-teal-100 text-[#0D9488]'
+                                : 'bg-amber-100 text-[#F59E0B]'
+                            }`}
+                          >
+                            {isResolved ? '✓ Sudah Diatasi & Dibalas Admin' : 'Menunggu Balasan Admin'}
+                          </span>
+                        </div>
+
+                        <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">{fb.message}</p>
+
+                        {isResolved && fb.admin_reply && (
+                          <div className="p-3 rounded-xl bg-white border border-teal-200 space-y-1 shadow-2xs">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-[#0D9488]">
+                              <span>Balasan Admin Gymnasyum</span>
+                              <span>{formatDateTime(fb.replied_at)}</span>
+                            </div>
+                            <p className="text-xs text-slate-700 leading-relaxed">{fb.admin_reply}</p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

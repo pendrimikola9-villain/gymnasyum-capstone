@@ -20,13 +20,16 @@ import {
   ListTodo,
   CheckSquare,
   Square,
+  Send,
+  Target,
+  Lightbulb,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
 
 const AI_SERVICE_URL = import.meta.env.VITE_AI_API_URL || 'http://127.0.0.1:8000';
 const CARD_CLASS =
-  'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)]';
+  'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
 export default function AdminView({ activeTab }) {
   const [tasks, setTasks] = useState([]);
@@ -47,6 +50,8 @@ export default function AdminView({ activeTab }) {
   });
   const [dsInsights, setDsInsights] = useState(null);
   const [feedbacks, setFeedbacks] = useState([]);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [sendingReplyId, setSendingReplyId] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [generatingAi, setGeneratingAi] = useState(false);
@@ -135,7 +140,7 @@ export default function AdminView({ activeTab }) {
         latest_ai_summary: res.data.data,
         last_updated: new Date().toISOString(),
       }));
-      setNotice({ text: 'Ringkasan operasional AI berhasil diperbarui.', error: false });
+      setNotice({ text: 'Ringkasan 3 kartu operasional AI berhasil diperbarui.', error: false });
     } catch (err) {
       setNotice({
         text: err.response?.data?.message || 'Gagal memperbarui ringkasan AI.',
@@ -143,6 +148,32 @@ export default function AdminView({ activeTab }) {
       });
     } finally {
       setGeneratingAi(false);
+    }
+  };
+
+  const handleReplyFeedback = async (fbId) => {
+    const replyText = (replyDrafts[fbId] || '').trim();
+    if (!replyText) {
+      setNotice({ text: 'Tuliskan pesan balasan terlebih dahulu sebelum mengirim.', error: true });
+      return;
+    }
+
+    setSendingReplyId(fbId);
+    try {
+      await api.patch(`/feedbacks/${fbId}/reply`, { admin_reply: replyText });
+      setReplyDrafts((prev) => ({ ...prev, [fbId]: '' }));
+      setNotice({
+        text: 'Balasan terkirim dan laporan staf telah ditandai Sudah Diatasi.',
+        error: false,
+      });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal mengirim balasan masukan.',
+        error: true,
+      });
+    } finally {
+      setSendingReplyId(null);
     }
   };
 
@@ -154,6 +185,11 @@ export default function AdminView({ activeTab }) {
           (t.risk_label === 'At Risk' || t.risk_label === 'Need Attention')
       ),
     [tasks]
+  );
+
+  const pendingFeedbacks = useMemo(
+    () => feedbacks.filter((fb) => (fb.status || 'pending') !== 'resolved'),
+    [feedbacks]
   );
 
   const filteredTasks = useMemo(() => {
@@ -285,11 +321,41 @@ export default function AdminView({ activeTab }) {
   const stats = summaryData.stats || {};
   const attentionTotal = (stats.need_attention_count || 0) + (stats.at_risk_count || 0);
 
+  // Susun isi 3 Card AI (mengambil dari API atau data aktif langsung)
+  const aiCards = summaryData.latest_ai_summary?.cards || {
+    focus_tasks: urgentTasks.map((t) => ({
+      title: t.title,
+      risk_label: t.risk_label,
+      status: t.status,
+      action:
+        t.risk_label === 'At Risk'
+          ? 'Segera cek progres lapangan dan selesaikan checklist tersisa.'
+          : 'Pantau penyelesaian sebelum batas tenggat.',
+    })),
+    pending_messages: pendingFeedbacks.map((fb) => ({
+      id: fb.id,
+      sender_name: fb.sender_name,
+      message: fb.message,
+    })),
+    evaluation: summaryData.latest_ai_summary?.summary_text
+      ? [summaryData.latest_ai_summary.summary_text]
+      : [
+          'Klik tombol "Perbarui Ringkasan AI" untuk menyusun rekomendasi efisiensi jadwal kerja terbaru.',
+        ],
+  };
+
+  // Parameter Donut Chart SVG untuk Tab Analisis
+  const delayPct = Number(dsInsights?.overall_delay_rate_pct || 0);
+  const onTimePct = Math.max(0, Number((100 - delayPct).toFixed(1)));
+  const donutRadius = 52;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const delayStroke = (delayPct / 100) * donutCircumference;
+
   return (
     <div className="space-y-6">
       {notice.text && (
         <div
-          className={`p-3.5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-between shadow-xs ${
+          className={`p-3.5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-between shadow-xs transition-all ${
             notice.error
               ? 'bg-red-50 text-red-700 border border-red-200'
               : 'bg-teal-50 text-[#0D9488] border border-teal-200'
@@ -305,7 +371,7 @@ export default function AdminView({ activeTab }) {
       {/* ==================== TAB 1: MONITORING & AI ==================== */}
       {activeTab === 'monitoring' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/85 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/90 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs">
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
                 Dasbor Monitoring Operasional
@@ -322,30 +388,14 @@ export default function AdminView({ activeTab }) {
             </button>
           </div>
 
-          {/* Alert Banner Tugas Mendesak */}
-          {urgentTasks.length > 0 && (
-            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-start gap-3 shadow-xs">
-              <AlertTriangle className="w-5 h-5 text-[#F59E0B] shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm text-amber-950">
-                <p className="font-bold">
-                  Perhatian: Terdapat {urgentTasks.length} tugas aktif berstatus Need Attention / At Risk
-                </p>
-                <p className="text-amber-800 mt-0.5">
-                  Prioritas pantauan:{' '}
-                  <span className="font-semibold">
-                    {urgentTasks.map((t) => `${t.title} (${t.risk_label})`).join(', ')}
-                  </span>
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Kartu Statistik Utama */}
+          {/* Kartu Statistik Utama dengan Aksen Warna & Hover Animasi */}
           <div className="grid sm:grid-cols-3 gap-4">
-            <div className={`${CARD_CLASS} p-5`}>
+            <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#2563EB] hover:-translate-y-0.5`}>
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                 <span>Total Tugas Terjadwal</span>
-                <Clock className="w-4 h-4 text-[#2563EB]" />
+                <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
+                  <Clock className="w-4 h-4" />
+                </div>
               </div>
               <p className="text-3xl font-extrabold text-[#172554] mt-2">
                 {stats.total_tasks || 0}
@@ -355,10 +405,12 @@ export default function AdminView({ activeTab }) {
               </p>
             </div>
 
-            <div className={`${CARD_CLASS} p-5`}>
+            <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#0D9488] hover:-translate-y-0.5`}>
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                 <span>Tingkat Penyelesaian</span>
-                <CheckCircle2 className="w-4 h-4 text-[#0D9488]" />
+                <div className="p-2 rounded-lg bg-teal-50 text-[#0D9488]">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
               </div>
               <div className="flex items-baseline gap-2 mt-2">
                 <p className="text-3xl font-extrabold text-[#0D9488]">
@@ -368,18 +420,20 @@ export default function AdminView({ activeTab }) {
                   ({stats.completed_count || 0} dari {stats.total_tasks || 0} selesai)
                 </span>
               </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full mt-2.5 overflow-hidden">
+              <div className="w-full h-2.5 bg-slate-100 rounded-full mt-2.5 overflow-hidden">
                 <div
-                  className="h-full bg-[#0D9488] rounded-full transition-all"
+                  className="h-full bg-gradient-to-r from-[#0D9488] to-teal-400 rounded-full transition-all duration-700"
                   style={{ width: `${stats.completion_rate || 0}%` }}
                 />
               </div>
             </div>
 
-            <div className={`${CARD_CLASS} p-5`}>
+            <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#F59E0B] hover:-translate-y-0.5`}>
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                 <span>Perlu Perhatian & Berisiko</span>
-                <AlertTriangle className="w-4 h-4 text-[#F59E0B]" />
+                <div className="p-2 rounded-lg bg-amber-50 text-[#F59E0B]">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
               </div>
               <p className="text-3xl font-extrabold text-[#F59E0B] mt-2">{attentionTotal}</p>
               <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] font-medium">
@@ -396,32 +450,137 @@ export default function AdminView({ activeTab }) {
             </div>
           </div>
 
-          {/* Ringkasan Operasional Harian (Generative AI) */}
-          <div className="bg-gradient-to-r from-[#172554] to-blue-950 text-white rounded-2xl p-5 sm:p-6 shadow-[0_8px_28px_rgba(23,37,84,0.16)] space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-blue-300" />
+          {/* Asisten Operasional AI — Terbagi Menjadi 3 Card Jelas */}
+          <div className="bg-gradient-to-br from-[#172554] via-blue-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-[0_10px_30px_rgba(23,37,84,0.18)] space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-blue-500/20 border border-blue-400/30">
+                  <Sparkles className="w-5 h-5 text-blue-300" />
+                </div>
                 <div>
-                  <h2 className="font-bold text-base">Ringkasan Operasional Harian (AI)</h2>
-                  {summaryData.latest_ai_summary?.created_at && (
-                    <p className="text-[11px] text-blue-200">
-                      Dibuat pada: {formatDateTime(summaryData.latest_ai_summary.created_at)}
-                    </p>
-                  )}
+                  <h2 className="font-bold text-base sm:text-lg">
+                    Asisten Ringkasan & Evaluasi Operasional (AI)
+                  </h2>
+                  <p className="text-[11px] text-blue-200">
+                    {summaryData.latest_ai_summary?.created_at
+                      ? `Diperbarui pada: ${formatDateTime(summaryData.latest_ai_summary.created_at)}`
+                      : 'Ringkasan prioritas tugas, pesan staf, dan evaluasi alur kerja'}
+                  </p>
                 </div>
               </div>
               <button
                 onClick={handleGenerateAiSummary}
                 disabled={generatingAi}
-                className="self-start sm:self-auto px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-xs font-semibold text-white transition"
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-xs font-semibold text-white transition shadow-sm"
               >
-                {generatingAi ? 'Menyusun Ringkasan...' : 'Perbarui Ringkasan AI'}
+                <Sparkles className={`w-3.5 h-3.5 ${generatingAi ? 'animate-spin' : ''}`} />
+                {generatingAi ? 'Menganalisis...' : 'Perbarui Analisis AI'}
               </button>
             </div>
-            <p className="text-xs sm:text-sm text-blue-100 leading-relaxed bg-white/10 p-4 rounded-xl border border-white/10">
-              {summaryData.latest_ai_summary?.summary_text ||
-                'Belum ada ringkasan AI tersimpan. Klik tombol "Perbarui Ringkasan AI" untuk menghasilkan analisis operasional terbaru.'}
-            </p>
+
+            <div className="grid lg:grid-cols-3 gap-4">
+              {/* CARD AI 1: TUGAS YANG DIFOKUSKAN */}
+              <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-amber-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-300">
+                    <Target className="w-4 h-4" /> 1. Tugas Fokus Utama
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200">
+                    {aiCards.focus_tasks?.length || 0} Prioritas
+                  </span>
+                </div>
+
+                {aiCards.focus_tasks && aiCards.focus_tasks.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {aiCards.focus_tasks.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-lg bg-slate-950/50 border border-white/10 space-y-1"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold text-white leading-snug">
+                            {item.title}
+                          </p>
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold ${
+                              item.risk_label === 'At Risk'
+                                ? 'bg-red-500/30 text-red-200'
+                                : 'bg-amber-500/30 text-amber-200'
+                            }`}
+                          >
+                            {item.risk_label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-blue-200 leading-relaxed">{item.action}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-teal-200 bg-teal-500/15 p-3 rounded-lg border border-teal-400/20">
+                    Semua tugas aktif dalam kondisi On Track. Tidak ada tugas kritis saat ini.
+                  </p>
+                )}
+              </div>
+
+              {/* CARD AI 2: PESAN YANG HARUS DIBALAS */}
+              <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-blue-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-300">
+                    <MessageSquare className="w-4 h-4" /> 2. Pesan Perlu Dibalas
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-400/20 text-blue-200">
+                    {aiCards.pending_messages?.length || 0} Menunggu
+                  </span>
+                </div>
+
+                {aiCards.pending_messages && aiCards.pending_messages.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {aiCards.pending_messages.map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-lg bg-slate-950/50 border border-white/10 space-y-1"
+                      >
+                        <p className="text-[11px] font-bold text-blue-200">{msg.sender_name}</p>
+                        <p className="text-xs text-white/95 leading-relaxed">“{msg.message}”</p>
+                        <p className="text-[10px] text-amber-300 pt-0.5">
+                          → Balas di menu Kotak Masukan untuk menandai sudah diatasi.
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-teal-200 bg-teal-500/15 p-3 rounded-lg border border-teal-400/20">
+                    Seluruh pesan masukan dari staf sudah dibalas dan ditindaklanjuti.
+                  </p>
+                )}
+              </div>
+
+              {/* CARD AI 3: EVALUASI & REKOMENDASI PENINGKATAN KINERJA TUGAS */}
+              <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-teal-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-teal-300">
+                    <Lightbulb className="w-4 h-4" /> 3. Evaluasi & Rekomendasi
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-400/20 text-teal-200">
+                    Task-Level
+                  </span>
+                </div>
+
+                <ul className="space-y-2">
+                  {(aiCards.evaluation || []).map((point, idx) => (
+                    <li
+                      key={idx}
+                      className="text-xs text-blue-50 bg-slate-950/40 p-2.5 rounded-lg border border-white/10 leading-relaxed flex items-start gap-2"
+                    >
+                      <span className="w-4 h-4 rounded-full bg-teal-500/30 text-teal-200 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
 
           {/* Daftar Tugas Wajib Terjadwal */}
@@ -430,7 +589,7 @@ export default function AdminView({ activeTab }) {
               <h2 className="font-bold text-base text-[#172554]">
                 Daftar Tugas Operasional ({filteredTasks.length})
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={resetFilters}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-blue-200 text-xs font-semibold text-slate-600 hover:bg-blue-50"
@@ -444,6 +603,36 @@ export default function AdminView({ activeTab }) {
                   <Download className="w-3.5 h-3.5" /> Ekspor CSV
                 </button>
               </div>
+            </div>
+
+            {/* Tombol Filter Cepat Status/Risiko */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: 'Semua Tugas', risk: 'all', status: 'all' },
+                { label: 'At Risk', risk: 'At Risk', status: 'all' },
+                { label: 'Need Attention', risk: 'Need Attention', status: 'all' },
+                { label: 'On Track', risk: 'On Track', status: 'all' },
+                { label: 'Sudah Selesai', risk: 'all', status: 'completed' },
+              ].map((pill) => {
+                const isActive = filterRisk === pill.risk && filterStatus === pill.status;
+                return (
+                  <button
+                    key={pill.label}
+                    type="button"
+                    onClick={() => {
+                      setFilterRisk(pill.risk);
+                      setFilterStatus(pill.status);
+                    }}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                      isActive
+                        ? 'bg-[#172554] text-white shadow-xs'
+                        : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Pencarian & 5 Filter */}
@@ -539,7 +728,7 @@ export default function AdminView({ activeTab }) {
                       const checkedCount = (task.checklist_items || []).filter((i) => i.is_checked).length;
                       const totalItems = (task.checklist_items || []).length;
                       return (
-                        <tr key={task.id} className="hover:bg-blue-50/50">
+                        <tr key={task.id} className="hover:bg-blue-50/60 transition-colors">
                           <td className="py-3 px-3">
                             <p className="font-semibold text-slate-900">{task.title}</p>
                             <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
@@ -615,7 +804,7 @@ export default function AdminView({ activeTab }) {
                 {staffTodos.map((todo) => (
                   <div
                     key={todo.id}
-                    className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 ${
+                    className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 transition-all ${
                       todo.is_done
                         ? 'bg-teal-50/50 border-teal-200'
                         : 'bg-[#F4F8FD] border-blue-100'
@@ -829,18 +1018,213 @@ export default function AdminView({ activeTab }) {
         </div>
       )}
 
-      {/* ==================== TAB 3: ANALISIS KETERLAMBATAN ==================== */}
+      {/* ==================== TAB 3: ANALISIS KETERLAMBATAN (VARIASI GRAFIK & ANIMASI) ==================== */}
       {activeTab === 'analytics' && (
         <div className="space-y-6">
-          <div className={`${CARD_CLASS} p-5`}>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
-              Analisis Pola Keterlambatan & Durasi Kerja
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Evaluasi kesesuaian alokasi waktu template terhadap durasi pengerjaan nyata di lapangan.
-            </p>
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2`}>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                Analisis Pola Keterlambatan & Durasi Kerja
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Visualisasi hasil analisis data eksploratif (EDA) pada tingkat tugas operasional Gymnasyum.
+              </p>
+            </div>
+            <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-[#2563EB] border border-blue-200">
+              Dataset Bersih: {dsInsights?.dataset_size || 449} Tugas
+            </span>
           </div>
 
+          {dsInsights ? (
+            <>
+              {/* Baris 1: 4 Kartu Metrik Berwarna dengan Animasi Hover */}
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-2xl p-5 bg-gradient-to-br from-[#2563EB] to-blue-700 text-white shadow-md hover:-translate-y-1 transition-all duration-300">
+                  <p className="text-xs font-semibold text-blue-100 uppercase">Total Sampel Tugas</p>
+                  <p className="text-3xl font-extrabold mt-2">{dsInsights.dataset_size}</p>
+                  <p className="text-[11px] text-blue-200 mt-1">Catatan valid hasil data cleaning</p>
+                </div>
+
+                <div className="rounded-2xl p-5 bg-gradient-to-br from-[#F59E0B] to-amber-600 text-white shadow-md hover:-translate-y-1 transition-all duration-300">
+                  <p className="text-xs font-semibold text-amber-100 uppercase">Tingkat Keterlambatan</p>
+                  <p className="text-3xl font-extrabold mt-2">{dsInsights.overall_delay_rate_pct}%</p>
+                  <p className="text-[11px] text-amber-100 mt-1">Rata-rata melebihi estimasi waktu</p>
+                </div>
+
+                <div className="rounded-2xl p-5 bg-gradient-to-br from-[#0D9488] to-teal-700 text-white shadow-md hover:-translate-y-1 transition-all duration-300">
+                  <p className="text-xs font-semibold text-teal-100 uppercase">Tugas Tepat Waktu</p>
+                  <p className="text-3xl font-extrabold mt-2">{onTimePct}%</p>
+                  <p className="text-[11px] text-teal-100 mt-1">Selesai sesuai target template</p>
+                </div>
+
+                <div className="rounded-2xl p-5 bg-gradient-to-br from-[#172554] to-slate-800 text-white shadow-md hover:-translate-y-1 transition-all duration-300">
+                  <p className="text-xs font-semibold text-blue-200 uppercase">Kategori Dipantau</p>
+                  <p className="text-3xl font-extrabold mt-2">
+                    {dsInsights.by_category?.length || 2}
+                  </p>
+                  <p className="text-[11px] text-blue-200 mt-1">Cleaning & Pengecekan Alat</p>
+                </div>
+              </div>
+
+              {/* Baris 2: Grafik Donat Proporsi & Grafik Batang Vertikal per Shift */}
+              <div className="grid lg:grid-cols-2 gap-6">
+                {/* Grafik Donat SVG */}
+                <div className={`${CARD_CLASS} p-6 flex flex-col justify-between space-y-4`}>
+                  <div>
+                    <h2 className="font-bold text-base text-[#172554]">
+                      Proporsi Ketepatan Waktu Penyelesaian Tugas
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Perbandingan persentase tugas tepat waktu terhadap tugas terlambat.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-6 py-2">
+                    <div className="relative w-36 h-36 flex items-center justify-center">
+                      <svg className="w-36 h-36 -rotate-90" viewBox="0 0 128 128">
+                        <circle
+                          cx="64"
+                          cy="64"
+                          r={donutRadius}
+                          fill="transparent"
+                          stroke="#0D9488"
+                          strokeWidth="16"
+                        />
+                        <circle
+                          cx="64"
+                          cy="64"
+                          r={donutRadius}
+                          fill="transparent"
+                          stroke="#F59E0B"
+                          strokeWidth="16"
+                          strokeDasharray={`${delayStroke} ${donutCircumference}`}
+                          strokeLinecap="round"
+                          className="transition-all duration-700"
+                        />
+                      </svg>
+                      <div className="absolute text-center">
+                        <p className="text-xl font-extrabold text-[#172554]">{delayPct}%</p>
+                        <p className="text-[10px] font-semibold text-slate-400 uppercase">Terlambat</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 text-xs w-full sm:w-auto">
+                      <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-between gap-4">
+                        <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
+                          <span className="w-3 h-3 rounded-full bg-[#0D9488]" /> Tepat Waktu
+                        </span>
+                        <span className="font-extrabold text-[#0D9488]">{onTimePct}%</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4">
+                        <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
+                          <span className="w-3 h-3 rounded-full bg-[#F59E0B]" /> Melebihi Estimasi
+                        </span>
+                        <span className="font-extrabold text-[#F59E0B]">{delayPct}%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Grafik Batang Vertikal (Vertical Bar Chart) per Shift */}
+                <div className={`${CARD_CLASS} p-6 space-y-4`}>
+                  <div>
+                    <h2 className="font-bold text-base text-[#172554]">
+                      Grafik Tingkat Keterlambatan per Shift (%)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Identifikasi jam shift operasional dengan beban keterlambatan tertinggi.
+                    </p>
+                  </div>
+
+                  {dsInsights.by_shift && dsInsights.by_shift.length > 0 ? (
+                    <div className="grid grid-cols-4 gap-3 items-end h-48 pt-6 px-2 bg-[#F4F8FD] rounded-xl border border-blue-100 pb-3">
+                      {dsInsights.by_shift.map((sh, idx) => {
+                        const pct = Number(sh.delay_rate_pct || 0);
+                        const barColors = [
+                          'from-[#2563EB] to-blue-400',
+                          'from-[#0D9488] to-teal-400',
+                          'from-[#F59E0B] to-amber-400',
+                          'from-[#172554] to-blue-800',
+                        ];
+                        return (
+                          <div key={idx} className="flex flex-col items-center h-full justify-end group">
+                            <span className="text-xs font-extrabold text-[#172554] mb-1.5 group-hover:scale-110 transition-transform">
+                              {pct}%
+                            </span>
+                            <div className="w-full max-w-[44px] h-28 bg-slate-200/80 rounded-t-xl flex items-end overflow-hidden p-0.5">
+                              <div
+                                className={`w-full rounded-t-lg bg-gradient-to-t ${
+                                  barColors[idx % barColors.length]
+                                } transition-all duration-700`}
+                                style={{ height: `${Math.min(100, Math.max(12, pct * 1.8))}%` }}
+                              />
+                            </div>
+                            <p className="text-[10px] font-semibold text-slate-600 text-center mt-2 leading-tight line-clamp-2">
+                              {sh.shift}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">Data shift belum tersedia.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Baris 3: Grafik Batang Horizontal Tingkat Keterlambatan per Jenis Tugas */}
+              {dsInsights.by_task_title && dsInsights.by_task_title.length > 0 && (
+                <div className={`${CARD_CLASS} p-6 space-y-4`}>
+                  <div>
+                    <h2 className="font-bold text-base text-[#172554]">
+                      Peringkat Tingkat Keterlambatan per Jenis Pekerjaan (%)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Persentase keterlambatan pada tingkat jenis tugas (task-level).
+                    </p>
+                  </div>
+
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {dsInsights.by_task_title.map((tItem, idx) => {
+                      const pct = Number(tItem.delay_rate_pct || 0);
+                      const isHigh = pct >= 36;
+                      return (
+                        <div
+                          key={idx}
+                          className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-100 hover:border-blue-300 transition space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-slate-800">{tItem.task_title}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                isHigh
+                                  ? 'bg-amber-100 text-[#F59E0B]'
+                                  : 'bg-blue-100 text-[#2563EB]'
+                              }`}
+                            >
+                              {pct}% ({tItem.delayed}/{tItem.total} tugas)
+                            </span>
+                          </div>
+                          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-700 ${
+                                isHigh
+                                  ? 'bg-gradient-to-r from-[#F59E0B] to-amber-400'
+                                  : 'bg-gradient-to-r from-[#2563EB] to-blue-400'
+                              }`}
+                              style={{ width: `${Math.min(100, pct * 1.8)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : null}
+
+          {/* Baris 4: Perbandingan Durasi Aktual vs Estimasi */}
           <div className={`${CARD_CLASS} p-6 space-y-4`}>
             <div className="flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-[#2563EB]" />
@@ -857,35 +1241,49 @@ export default function AdminView({ activeTab }) {
                   const actPct = Math.round((item.avg_actual_min / maxMin) * 100);
                   const isOver = item.diff_min > 0;
                   return (
-                    <div key={idx} className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-100 space-y-2">
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-100 space-y-2 hover:border-blue-300 transition"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-slate-800">{item.task_title}</span>
                         <span
-                          className={`font-semibold px-2 py-0.5 rounded ${
+                          className={`font-semibold px-2.5 py-0.5 rounded-full ${
                             isOver ? 'bg-amber-100 text-[#F59E0B]' : 'bg-teal-100 text-[#0D9488]'
                           }`}
                         >
-                          {isOver ? `+${item.diff_min} menit lebih lama` : `${Math.abs(item.diff_min)} menit lebih cepat`}
+                          {isOver
+                            ? `+${item.diff_min} menit lebih lama`
+                            : `${Math.abs(item.diff_min)} menit lebih cepat`}
                         </span>
                       </div>
                       <div className="space-y-1.5 text-[11px]">
                         <div>
                           <div className="flex justify-between text-slate-500 mb-0.5">
                             <span>Target Estimasi Template</span>
-                            <span className="font-semibold text-slate-700">{item.avg_estimated_min} menit</span>
+                            <span className="font-semibold text-slate-700">
+                              {item.avg_estimated_min} menit
+                            </span>
                           </div>
                           <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${estPct}%` }} />
+                            <div
+                              className="h-full bg-[#2563EB] rounded-full transition-all duration-700"
+                              style={{ width: `${estPct}%` }}
+                            />
                           </div>
                         </div>
                         <div>
                           <div className="flex justify-between text-slate-500 mb-0.5">
                             <span>Rata-Rata Durasi Aktual</span>
-                            <span className="font-semibold text-slate-700">{item.avg_actual_min} menit</span>
+                            <span className="font-semibold text-slate-700">
+                              {item.avg_actual_min} menit
+                            </span>
                           </div>
                           <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${isOver ? 'bg-[#F59E0B]' : 'bg-[#0D9488]'}`}
+                              className={`h-full rounded-full transition-all duration-700 ${
+                                isOver ? 'bg-[#F59E0B]' : 'bg-[#0D9488]'
+                              }`}
                               style={{ width: `${actPct}%` }}
                             />
                           </div>
@@ -901,34 +1299,29 @@ export default function AdminView({ activeTab }) {
               </p>
             )}
           </div>
-
-          {dsInsights && (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {Object.entries(dsInsights)
-                .filter(([key, val]) => key !== 'duration_comparison' && (typeof val === 'number' || typeof val === 'string'))
-                .map(([key, val]) => (
-                  <div key={key} className={`${CARD_CLASS} p-5`}>
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                      {key.replace(/_/g, ' ')}
-                    </p>
-                    <p className="text-2xl font-extrabold text-[#172554] mt-1">{String(val)}</p>
-                  </div>
-                ))}
-            </div>
-          )}
         </div>
       )}
 
-      {/* ==================== TAB 4: KOTAK MASUKAN ==================== */}
+      {/* ==================== TAB 4: KOTAK MASUKAN + BALASAN ADMIN ==================== */}
       {activeTab === 'feedbacks' && (
-        <div className="space-y-4">
-          <div className={`${CARD_CLASS} p-5`}>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
-              Kotak Masukan & Saran Operasional ({feedbacks.length})
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Laporan kebutuhan perlengkapan dari staf lapangan maupun saran dari pengunjung Gymnasyum.
-            </p>
+        <div className="space-y-5">
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                Kotak Masukan & Tindak Lanjut Operasional ({feedbacks.length})
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Balas laporan kendala dari staf OB agar staf mengetahui kendala sudah diatasi.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <span className="px-3 py-1 rounded-full bg-amber-50 text-[#F59E0B] border border-amber-200">
+                Menunggu: {pendingFeedbacks.length}
+              </span>
+              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
+                Selesai: {feedbacks.length - pendingFeedbacks.length}
+              </span>
+            </div>
           </div>
 
           {feedbacks.length === 0 ? (
@@ -936,24 +1329,85 @@ export default function AdminView({ activeTab }) {
               Belum ada masukan atau saran yang dikirimkan.
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 gap-4">
-              {feedbacks.map((fb) => (
-                <div key={fb.id} className={`${CARD_CLASS} p-5 space-y-2`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
-                        <MessageSquare className="w-4 h-4" />
+            <div className="grid md:grid-cols-2 gap-4">
+              {feedbacks.map((fb) => {
+                const isResolved = (fb.status || 'pending') === 'resolved';
+                return (
+                  <div
+                    key={fb.id}
+                    className={`${CARD_CLASS} p-5 space-y-3 border-l-4 ${
+                      isResolved ? 'border-l-[#0D9488]' : 'border-l-[#F59E0B]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`p-2 rounded-lg ${
+                            isResolved
+                              ? 'bg-teal-50 text-[#0D9488]'
+                              : 'bg-amber-50 text-[#F59E0B]'
+                          }`}
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-sm text-slate-900">{fb.sender_name}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {fb.sender_role} • {formatDateTime(fb.created_at)}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-bold text-sm text-slate-900">{fb.sender_name}</p>
-                        <p className="text-[11px] text-slate-500">{fb.sender_role}</p>
-                      </div>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          isResolved
+                            ? 'bg-teal-50 text-[#0D9488] border border-teal-200'
+                            : 'bg-amber-50 text-[#F59E0B] border border-amber-200'
+                        }`}
+                      >
+                        {isResolved ? 'Sudah Diatasi' : 'Perlu Balasan'}
+                      </span>
                     </div>
-                    <span className="text-[11px] text-slate-400">{formatDateTime(fb.created_at)}</span>
+
+                    <p className="text-xs sm:text-sm text-slate-800 leading-relaxed bg-[#F8FAFC] p-3 rounded-xl border border-slate-200/80">
+                      {fb.message}
+                    </p>
+
+                    {isResolved && fb.admin_reply ? (
+                      <div className="p-3 rounded-xl bg-teal-50/80 border border-teal-200 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-[#0D9488]">
+                          <span>Balasan Tindak Lanjut Admin</span>
+                          <span>{formatDateTime(fb.replied_at)}</span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed">{fb.admin_reply}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 pt-1">
+                        <textarea
+                          rows="2"
+                          placeholder="Tulis balasan tindak lanjut untuk staf (misal: Stok cairan pembersih sudah ditambah di gudang)..."
+                          value={replyDrafts[fb.id] || ''}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [fb.id]: e.target.value }))
+                          }
+                          className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={sendingReplyId === fb.id}
+                          onClick={() => handleReplyFeedback(fb.id)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold transition"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {sendingReplyId === fb.id
+                            ? 'Mengirim Balasan...'
+                            : 'Kirim Balasan & Tandai Diatasi'}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pt-1">{fb.message}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

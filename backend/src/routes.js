@@ -44,7 +44,6 @@ async function ensureDemoUsers() {
       }
     }
 
-    // Pastikan tugas tanpa assigned_to terhubung ke staf demo
     if (staffId) {
       await pool.query('UPDATE tasks SET assigned_to = $1 WHERE assigned_to IS NULL', [staffId]);
     }
@@ -82,6 +81,45 @@ async function classifyTaskRisk(task, checkedCount, totalItems) {
     if (elapsedMinutes / totalDuration > 0.7 && progressRatio < 0.5) return 'Need Attention';
     return 'On Track';
   }
+}
+
+// Helper: Susun struktur 3 Card AI
+function buildAiCards(tasks, feedbacks) {
+  const completedCount = tasks.filter((t) => t.status === 'completed').length;
+  const attentionTasks = tasks.filter(
+    (t) => t.risk_label === 'At Risk' || t.risk_label === 'Need Attention'
+  );
+  const pendingFeedbacks = feedbacks.filter((fb) => (fb.status || 'pending') !== 'resolved');
+
+  const focus_tasks = attentionTasks.map((t) => ({
+    title: t.title,
+    risk_label: t.risk_label,
+    status: t.status,
+    action:
+      t.risk_label === 'At Risk'
+        ? 'Segera lakukan pengecekan lapangan dan selesaikan butir checklist tersisa.'
+        : 'Pantau progres pengerjaan agar selesai sebelum batas tenggat.',
+  }));
+
+  const pending_messages = pendingFeedbacks.map((fb) => ({
+    id: fb.id,
+    sender_name: fb.sender_name || 'Staf OB',
+    message: fb.message,
+  }));
+
+  const evaluation =
+    attentionTasks.length > 0
+      ? [
+          `Dari ${tasks.length} tugas terdaftar, ${completedCount} selesai dan ${attentionTasks.length} tugas memerlukan prioritas penanganan.`,
+          'Evaluasi durasi: tinjau ulang estimasi menit atau majukan jadwal mulai 15–30 menit pada pekerjaan dengan tingkat keterlambatan tinggi.',
+          'Kesiapan logistik: pastikan stok cairan sanitasi dan peralatan tersedia sebelum shift dimulai agar waktu pengerjaan lebih efisien.',
+        ]
+      : [
+          `Seluruh ${tasks.length} tugas operasional berada pada jalur On Track (${completedCount} selesai).`,
+          'Pertahankan pembagian durasi template checklist dan urutan jadwal shift yang berjalan saat ini.',
+        ];
+
+  return { focus_tasks, pending_messages, evaluation };
 }
 
 // 1. LOGIN (Admin & Staf)
@@ -368,14 +406,23 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
 // 8. ADMIN: RINGKASAN DASBOR (KONSISTEN DENGAN DATA AI)
 router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, res) => {
   try {
-    const tasksRes = await pool.query(`
-      SELECT t.id, t.title, t.status, t.risk_label, t.due_at, u.name AS staff_name
-      FROM tasks t
-      LEFT JOIN users u ON t.assigned_to = u.id
-      ORDER BY t.due_at DESC
-    `);
+    const [tasksRes, feedbacksRes, summaryRes] = await Promise.all([
+      pool.query(`
+        SELECT t.id, t.title, t.status, t.risk_label, t.due_at, u.name AS staff_name
+        FROM tasks t
+        LEFT JOIN users u ON t.assigned_to = u.id
+        ORDER BY t.due_at DESC
+      `),
+      pool.query(`
+        SELECT id, sender_name, message, COALESCE(status, 'pending') AS status
+        FROM feedbacks
+        ORDER BY created_at DESC
+      `),
+      pool.query('SELECT * FROM ai_summaries ORDER BY created_at DESC LIMIT 1'),
+    ]);
 
     const allTasks = tasksRes.rows;
+    const allFeedbacks = feedbacksRes.rows;
     const total_tasks = allTasks.length;
     const completed_count = allTasks.filter((t) => t.status === 'completed').length;
     const incomplete_count = total_tasks - completed_count;
@@ -384,9 +431,16 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
     const at_risk_count = allTasks.filter((t) => t.risk_label === 'At Risk').length;
     const completion_rate = total_tasks > 0 ? Math.round((completed_count / total_tasks) * 100) : 0;
 
-    const summaryRes = await pool.query(
-      'SELECT * FROM ai_summaries ORDER BY created_at DESC LIMIT 1'
-    );
+    let latestSummary = summaryRes.rows[0] || null;
+    if (latestSummary) {
+      const savedCards =
+        latestSummary.priority_tasks_json &&
+        !Array.isArray(latestSummary.priority_tasks_json) &&
+        latestSummary.priority_tasks_json.cards
+          ? latestSummary.priority_tasks_json.cards
+          : buildAiCards(allTasks, allFeedbacks);
+      latestSummary = { ...latestSummary, cards: savedCards };
+    }
 
     res.json({
       status: 'success',
@@ -400,7 +454,7 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
           at_risk_count,
           completion_rate,
         },
-        latest_ai_summary: summaryRes.rows[0] || null,
+        latest_ai_summary: latestSummary,
         last_updated: new Date().toISOString(),
       },
     });
@@ -410,37 +464,56 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
   }
 });
 
-// 9. ADMIN: GENERATE RINGKASAN OPERASIONAL AI (SUMBER DATA IDENTIK)
+// 9. ADMIN: GENERATE RINGKASAN OPERASIONAL AI (3 CARD TERSTRUKTUR)
 router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (req, res) => {
   try {
-    const tasksRes = await pool.query(`
-      SELECT t.id, t.title, t.status, t.risk_label, t.due_at::text, u.name AS staff_name
-      FROM tasks t
-      LEFT JOIN users u ON t.assigned_to = u.id
-      ORDER BY t.due_at DESC
-    `);
+    const [tasksRes, feedbacksRes] = await Promise.all([
+      pool.query(`
+        SELECT t.id, t.title, t.status, t.risk_label, t.due_at::text, u.name AS staff_name
+        FROM tasks t
+        LEFT JOIN users u ON t.assigned_to = u.id
+        ORDER BY t.due_at DESC
+      `),
+      pool.query(`
+        SELECT id, sender_name, message, COALESCE(status, 'pending') AS status
+        FROM feedbacks
+        ORDER BY created_at DESC
+      `),
+    ]);
 
     const tasks = tasksRes.rows;
-    let summaryText = '';
+    const feedbacks = feedbacksRes.rows;
+    let cards = buildAiCards(tasks, feedbacks);
+    let summaryText = cards.evaluation.join(' ');
 
     try {
-      const aiResp = await axios.post(`${AI_URL}/generate-summary`, { tasks }, { timeout: 8000 });
-      summaryText = aiResp.data.summary_text;
+      const aiResp = await axios.post(
+        `${AI_URL}/generate-summary`,
+        { tasks, feedbacks },
+        { timeout: 8000 }
+      );
+      if (aiResp.data?.summary_text) {
+        summaryText = aiResp.data.summary_text;
+      }
+      if (aiResp.data?.cards) {
+        cards = aiResp.data.cards;
+      }
     } catch {
-      const completed = tasks.filter((t) => t.status === 'completed').length;
-      const attention = tasks.filter((t) => t.risk_label === 'At Risk' || t.risk_label === 'Need Attention');
-      summaryText = attention.length > 0
-        ? `Dari ${tasks.length} tugas operasional terdaftar, ${completed} telah selesai. Terdapat ${attention.length} tugas berstatus Need Attention/At Risk (${attention.map((a) => a.title).join(', ')}) yang perlu segera dipantau Admin. Saran tindakan: tinjau ulang pembagian waktu mulai pada jadwal tugas yang sering mendekati tenggat.`
-        : `Seluruh ${tasks.length} tugas operasional (${completed} selesai) berada dalam kondisi On Track sesuai jadwal. Pertahankan pola penjadwalan shift saat ini.`;
+      // Gunakan fallback cards yang sudah tersusun otomatis di atas
     }
 
     const priorityTasks = tasks.filter((t) => t.risk_label !== 'On Track');
+    const storedJson = { priority_tasks: priorityTasks, cards };
+
     const insertRes = await pool.query(
       'INSERT INTO ai_summaries (summary_date, summary_text, priority_tasks_json) VALUES (CURRENT_DATE, $1, $2) RETURNING *',
-      [summaryText, JSON.stringify(priorityTasks)]
+      [summaryText, JSON.stringify(storedJson)]
     );
 
-    res.json({ status: 'success', data: insertRes.rows[0] });
+    res.json({
+      status: 'success',
+      data: { ...insertRes.rows[0], cards },
+    });
   } catch (err) {
     console.error('Error POST /dashboard/ai-summary:', err);
     res.status(500).json({ status: 'error', message: err.message });
@@ -517,10 +590,21 @@ router.delete('/todos/:id', authenticateToken, async (req, res) => {
   }
 });
 
-// 11. PUBLIK & INTERNAL: KOTAK MASUKAN OPERASIONAL
-router.get('/feedbacks', authenticateToken, authorizeAdmin, async (req, res) => {
+// 11. PUBLIK & INTERNAL: KOTAK MASUKAN OPERASIONAL + BALASAN ADMIN
+router.get('/feedbacks', authenticateToken, async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM feedbacks ORDER BY created_at DESC');
+    if (req.user.role === 'admin') {
+      const result = await pool.query(`
+        SELECT * FROM feedbacks
+        ORDER BY CASE WHEN COALESCE(status, 'pending') = 'pending' THEN 0 ELSE 1 END, created_at DESC
+      `);
+      return res.json({ status: 'success', data: result.rows });
+    }
+
+    const result = await pool.query(
+      'SELECT * FROM feedbacks WHERE LOWER(sender_name) = LOWER($1) ORDER BY created_at DESC',
+      [req.user.name]
+    );
     res.json({ status: 'success', data: result.rows });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
@@ -538,10 +622,35 @@ router.post('/feedbacks', async (req, res) => {
     }
 
     const result = await pool.query(
-      'INSERT INTO feedbacks (sender_name, sender_role, message) VALUES ($1, $2, $3) RETURNING *',
+      "INSERT INTO feedbacks (sender_name, sender_role, message, status) VALUES ($1, $2, $3, 'pending') RETURNING *",
       [senderName, senderRole, message]
     );
     res.status(201).json({ status: 'success', data: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.patch('/feedbacks/:id/reply', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const adminReply = (req.body.admin_reply || '').trim();
+    if (!adminReply) {
+      return res.status(400).json({ status: 'fail', message: 'Isi balasan tindak lanjut wajib diisi.' });
+    }
+
+    const result = await pool.query(
+      `UPDATE feedbacks
+       SET admin_reply = $1, status = 'resolved', replied_at = NOW()
+       WHERE id = $2
+       RETURNING *`,
+      [adminReply, req.params.id]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Pesan masukan tidak ditemukan.' });
+    }
+
+    res.json({ status: 'success', data: result.rows[0] });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
   }
