@@ -23,6 +23,9 @@ import {
   Send,
   Target,
   Lightbulb,
+  History,
+  Copy,
+  ClipboardList,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
@@ -46,6 +49,7 @@ export default function AdminView({ activeTab }) {
       completion_rate: 0,
     },
     latest_ai_summary: null,
+    ai_history: [],
     last_updated: null,
   });
   const [dsInsights, setDsInsights] = useState(null);
@@ -55,6 +59,8 @@ export default function AdminView({ activeTab }) {
 
   const [loading, setLoading] = useState(true);
   const [generatingAi, setGeneratingAi] = useState(false);
+  const [showAiHistory, setShowAiHistory] = useState(false);
+  const [duplicatingTaskId, setDuplicatingTaskId] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [notice, setNotice] = useState({ text: '', error: false });
 
@@ -138,6 +144,7 @@ export default function AdminView({ activeTab }) {
       setSummaryData((prev) => ({
         ...prev,
         latest_ai_summary: res.data.data,
+        ai_history: [res.data.data, ...(prev.ai_history || [])].slice(0, 10),
         last_updated: new Date().toISOString(),
       }));
       setNotice({ text: 'Ringkasan 3 kartu operasional AI berhasil diperbarui.', error: false });
@@ -148,6 +155,43 @@ export default function AdminView({ activeTab }) {
       });
     } finally {
       setGeneratingAi(false);
+    }
+  };
+
+  const handleDuplicateTaskTomorrow = async (task) => {
+    const templateId = task.template_id || meta.templates[0]?.id;
+    if (!templateId) {
+      setNotice({ text: 'Template tugas tidak ditemukan untuk diduplikasi.', error: true });
+      return;
+    }
+
+    setDuplicatingTaskId(task.id);
+    setNotice({ text: '', error: false });
+    try {
+      const oneDayMs = 24 * 60 * 60 * 1000;
+      const nextStart = new Date(new Date(task.scheduled_start).getTime() + oneDayMs).toISOString();
+      const nextDue = new Date(new Date(task.due_at).getTime() + oneDayMs).toISOString();
+
+      await api.post('/tasks', {
+        template_id: Number(templateId),
+        assigned_to: Number(task.assigned_to),
+        title: task.title,
+        scheduled_start: nextStart,
+        due_at: nextDue,
+      });
+
+      setNotice({
+        text: `Jadwal "${task.title}" berhasil diduplikasi untuk besok (+24 jam)!`,
+        error: false,
+      });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menduplikasi jadwal tugas.',
+        error: true,
+      });
+    } finally {
+      setDuplicatingTaskId(null);
     }
   };
 
@@ -320,8 +364,8 @@ export default function AdminView({ activeTab }) {
 
   const stats = summaryData.stats || {};
   const attentionTotal = (stats.need_attention_count || 0) + (stats.at_risk_count || 0);
+  const aiHistoryList = summaryData.ai_history || [];
 
-  // Susun isi 3 Card AI (mengambil dari API atau data aktif langsung)
   const aiCards = summaryData.latest_ai_summary?.cards || {
     focus_tasks: urgentTasks.map((t) => ({
       title: t.title,
@@ -340,7 +384,7 @@ export default function AdminView({ activeTab }) {
     evaluation: summaryData.latest_ai_summary?.summary_text
       ? [summaryData.latest_ai_summary.summary_text]
       : [
-          'Klik tombol "Perbarui Ringkasan AI" untuk menyusun rekomendasi efisiensi jadwal kerja terbaru.',
+          'Klik tombol "Perbarui Analisis AI" untuk menyusun rekomendasi efisiensi jadwal kerja terbaru.',
         ],
   };
 
@@ -388,7 +432,7 @@ export default function AdminView({ activeTab }) {
             </button>
           </div>
 
-          {/* Kartu Statistik Utama dengan Aksen Warna & Hover Animasi */}
+          {/* Kartu Statistik Utama */}
           <div className="grid sm:grid-cols-3 gap-4">
             <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#2563EB] hover:-translate-y-0.5`}>
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
@@ -450,7 +494,7 @@ export default function AdminView({ activeTab }) {
             </div>
           </div>
 
-          {/* Asisten Operasional AI — Terbagi Menjadi 3 Card Jelas */}
+          {/* Asisten Operasional AI — Terbagi Menjadi 3 Card + Riwayat Audit AI */}
           <div className="bg-gradient-to-br from-[#172554] via-blue-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-[0_10px_30px_rgba(23,37,84,0.18)] space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div className="flex items-center gap-2.5">
@@ -468,14 +512,24 @@ export default function AdminView({ activeTab }) {
                   </p>
                 </div>
               </div>
-              <button
-                onClick={handleGenerateAiSummary}
-                disabled={generatingAi}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-xs font-semibold text-white transition shadow-sm"
-              >
-                <Sparkles className={`w-3.5 h-3.5 ${generatingAi ? 'animate-spin' : ''}`} />
-                {generatingAi ? 'Menganalisis...' : 'Perbarui Analisis AI'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAiHistory((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-blue-100 transition"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Riwayat Audit AI ({aiHistoryList.length})
+                </button>
+                <button
+                  onClick={handleGenerateAiSummary}
+                  disabled={generatingAi}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-xs font-semibold text-white transition shadow-sm"
+                >
+                  <Sparkles className={`w-3.5 h-3.5 ${generatingAi ? 'animate-spin' : ''}`} />
+                  {generatingAi ? 'Menganalisis...' : 'Perbarui Analisis AI'}
+                </button>
+              </div>
             </div>
 
             <div className="grid lg:grid-cols-3 gap-4">
@@ -581,6 +635,49 @@ export default function AdminView({ activeTab }) {
                 </ul>
               </div>
             </div>
+
+            {/* Panel Riwayat Audit AI (Side Quest #8) */}
+            {showAiHistory && (
+              <div className="bg-slate-950/65 border border-blue-400/25 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-blue-200 flex items-center gap-1.5">
+                    <History className="w-4 h-4" /> Log Riwayat Analisis AI Tersimpan (10 Terbaru)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAiHistory(false)}
+                    className="text-xs text-blue-300 hover:text-white"
+                  >
+                    Tutup
+                  </button>
+                </div>
+
+                {aiHistoryList.length === 0 ? (
+                  <p className="text-xs text-blue-200/80">Belum ada riwayat analisis tersimpan.</p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {aiHistoryList.map((log, index) => (
+                      <div
+                        key={log.id || index}
+                        className="p-3 rounded-lg bg-white/5 border border-white/10 text-xs space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-teal-300">
+                            Log #{log.id || aiHistoryList.length - index} •{' '}
+                            {formatDateTime(log.created_at)}
+                          </span>
+                          <span className="text-amber-300 font-semibold">
+                            {log.cards?.focus_tasks?.length ?? 0} Tugas Prioritas •{' '}
+                            {log.cards?.pending_messages?.length ?? 0} Pesan Menunggu
+                          </span>
+                        </div>
+                        <p className="text-blue-100/90 leading-relaxed">{log.summary_text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Daftar Tugas Wajib Terjadwal */}
@@ -761,12 +858,24 @@ export default function AdminView({ activeTab }) {
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right">
-                            <button
-                              onClick={() => setSelectedTask(task)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-[#2563EB] hover:text-white text-[#2563EB] font-semibold transition"
-                            >
-                              <Eye className="w-3.5 h-3.5" /> Detail
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                title="Duplikat jadwal tugas ini untuk besok (+24 jam)"
+                                disabled={duplicatingTaskId === task.id}
+                                onClick={() => handleDuplicateTaskTomorrow(task)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-[#0D9488] hover:text-white text-[#0D9488] font-semibold transition"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                {duplicatingTaskId === task.id ? '...' : 'Besok'}
+                              </button>
+                              <button
+                                onClick={() => setSelectedTask(task)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-[#2563EB] hover:text-white text-[#2563EB] font-semibold transition"
+                              >
+                                <Eye className="w-3.5 h-3.5" /> Detail
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -848,177 +957,251 @@ export default function AdminView({ activeTab }) {
         </div>
       )}
 
-      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN ==================== */}
+      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN + KATALOG TEMPLATE ==================== */}
       {activeTab === 'manage' && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <form onSubmit={handleCreateTemplate} className={`${CARD_CLASS} p-6 space-y-4`}>
-            <h2 className="font-bold text-base text-[#172554]">Buat Template Checklist Baru</h2>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Pekerjaan</label>
-              <select
-                value={tplCategory}
-                onChange={(e) => setTplCategory(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                required
-              >
-                {meta.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Template</label>
-                <input
-                  type="text"
-                  placeholder="Contoh: Sanitasi Area Beban"
-                  value={tplTitle}
-                  onChange={(e) => setTplTitle(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
-                />
-              </div>
+        <div className="space-y-6">
+          <div className="grid lg:grid-cols-2 gap-6">
+            <form onSubmit={handleCreateTemplate} className={`${CARD_CLASS} p-6 space-y-4`}>
+              <h2 className="font-bold text-base text-[#172554]">Buat Template Checklist Baru</h2>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Estimasi (Menit)</label>
-                <input
-                  type="number"
-                  min="5"
-                  max="480"
-                  value={tplDuration}
-                  onChange={(e) => setTplDuration(e.target.value)}
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Pekerjaan</label>
+                <select
+                  value={tplCategory}
+                  onChange={(e) => setTplCategory(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
                   required
-                />
+                >
+                  {meta.categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">Langkah-Langkah Checklist</label>
-              {tplItems.map((item, idx) => (
-                <div key={idx} className="flex gap-2">
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Template</label>
                   <input
                     type="text"
-                    placeholder={`Langkah ${idx + 1}`}
-                    value={item}
-                    onChange={(e) => {
-                      const copy = [...tplItems];
-                      copy[idx] = e.target.value;
-                      setTplItems(copy);
-                    }}
-                    className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-[#F8FAFC]"
+                    placeholder="Contoh: Sanitasi Area Beban"
+                    value={tplTitle}
+                    onChange={(e) => setTplTitle(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
                     required
                   />
-                  {tplItems.length > 1 && (
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Estimasi (Menit)</label>
+                  <input
+                    type="number"
+                    min="5"
+                    max="480"
+                    value={tplDuration}
+                    onChange={(e) => setTplDuration(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">Langkah-Langkah Checklist</label>
+                {tplItems.map((item, idx) => (
+                  <div key={idx} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder={`Langkah ${idx + 1}`}
+                      value={item}
+                      onChange={(e) => {
+                        const copy = [...tplItems];
+                        copy[idx] = e.target.value;
+                        setTplItems(copy);
+                      }}
+                      className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-[#F8FAFC]"
+                      required
+                    />
+                    {tplItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setTplItems(tplItems.filter((_, i) => i !== idx))}
+                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setTplItems([...tplItems, ''])}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Tambah Langkah
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold"
+              >
+                Simpan Template Checklist
+              </button>
+            </form>
+
+            <form
+              id="assign-task-form"
+              onSubmit={handleCreateTask}
+              className={`${CARD_CLASS} p-6 space-y-4`}
+            >
+              <h2 className="font-bold text-base text-[#172554]">Jadwalkan Tugas ke Staf</h2>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Template Checklist</label>
+                <select
+                  value={taskTemplate}
+                  onChange={(e) => setTaskTemplate(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                  required
+                >
+                  {meta.templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.title} ({tpl.estimated_duration_minutes} menit)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Staf Bertugas (OB)</label>
+                <select
+                  value={taskStaff}
+                  onChange={(e) => setTaskStaff(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                  required
+                >
+                  {meta.staffs.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Penugasan</label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Cleaning Sore Area Kardio"
+                  value={taskTitle}
+                  onChange={(e) => setTaskTitle(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                  required
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Mulai</label>
+                  <input
+                    type="datetime-local"
+                    value={taskStart}
+                    onChange={(e) => setTaskStart(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Tenggat</label>
+                  <input
+                    type="datetime-local"
+                    value={taskDue}
+                    onChange={(e) => setTaskDue(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-sm font-semibold"
+              >
+                Tugaskan Sekarang
+              </button>
+            </form>
+          </div>
+
+          {/* Katalog Template Checklist Aktif */}
+          <div className={`${CARD_CLASS} p-6 space-y-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
+                  <ClipboardList className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#172554]">
+                    Katalog Template Checklist Tersedia ({meta.templates.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Daftar standar SOP pekerjaan yang siap digunakan untuk penjadwalan staf.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {meta.templates.length === 0 ? (
+              <p className="text-xs text-slate-500">Belum ada template checklist tersimpan.</p>
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {meta.templates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="p-4 rounded-xl bg-[#F4F8FD] border border-blue-100 flex flex-col justify-between space-y-3 hover:border-[#2563EB] transition"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#2563EB]">
+                          {tpl.category_name || 'Operasional'}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          Target: {tpl.estimated_duration_minutes} menit
+                        </span>
+                      </div>
+
+                      <h3 className="font-bold text-sm text-[#172554]">{tpl.title}</h3>
+
+                      <ul className="space-y-1 text-xs text-slate-600 pt-1">
+                        {(tpl.items || []).map((step, sIdx) => (
+                          <li key={step.id || sIdx} className="flex items-start gap-1.5">
+                            <span className="text-[#0D9488] font-bold">{sIdx + 1}.</span>
+                            <span>{step.item_name}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => setTplItems(tplItems.filter((_, i) => i !== idx))}
-                      className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                      onClick={() => {
+                        setTaskTemplate(String(tpl.id));
+                        if (!taskTitle) setTaskTitle(tpl.title);
+                        document
+                          .getElementById('assign-task-form')
+                          ?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="w-full py-2 rounded-lg bg-white border border-blue-200 hover:bg-[#2563EB] hover:text-white text-[#2563EB] text-xs font-semibold transition"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      Gunakan Template Ini
                     </button>
-                  )}
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setTplItems([...tplItems, ''])}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
-              >
-                <Plus className="w-3.5 h-3.5" /> Tambah Langkah
-              </button>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold"
-            >
-              Simpan Template Checklist
-            </button>
-          </form>
-
-          <form onSubmit={handleCreateTask} className={`${CARD_CLASS} p-6 space-y-4`}>
-            <h2 className="font-bold text-base text-[#172554]">Jadwalkan Tugas ke Staf</h2>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Template Checklist</label>
-              <select
-                value={taskTemplate}
-                onChange={(e) => setTaskTemplate(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                required
-              >
-                {meta.templates.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.title} ({tpl.estimated_duration_minutes} menit)
-                  </option>
+                  </div>
                 ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Staf Bertugas (OB)</label>
-              <select
-                value={taskStaff}
-                onChange={(e) => setTaskStaff(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                required
-              >
-                {meta.staffs.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.email})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Penugasan</label>
-              <input
-                type="text"
-                placeholder="Contoh: Cleaning Sore Area Kardio"
-                value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                required
-              />
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Mulai</label>
-                <input
-                  type="datetime-local"
-                  value={taskStart}
-                  onChange={(e) => setTaskStart(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
-                />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Tenggat</label>
-                <input
-                  type="datetime-local"
-                  value={taskDue}
-                  onChange={(e) => setTaskDue(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-sm font-semibold"
-            >
-              Tugaskan Sekarang
-            </button>
-          </form>
+            )}
+          </div>
         </div>
       )}
 
-      {/* ==================== TAB 3: ANALISIS KETERLAMBATAN (VARIASI GRAFIK & ANIMASI) ==================== */}
+      {/* ==================== TAB 3: ANALISIS KETERLAMBATAN ==================== */}
       {activeTab === 'analytics' && (
         <div className="space-y-6">
           <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2`}>
@@ -1037,7 +1220,6 @@ export default function AdminView({ activeTab }) {
 
           {dsInsights ? (
             <>
-              {/* Baris 1: 4 Kartu Metrik Berwarna dengan Animasi Hover */}
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="rounded-2xl p-5 bg-gradient-to-br from-[#2563EB] to-blue-700 text-white shadow-md hover:-translate-y-1 transition-all duration-300">
                   <p className="text-xs font-semibold text-blue-100 uppercase">Total Sampel Tugas</p>
@@ -1066,9 +1248,7 @@ export default function AdminView({ activeTab }) {
                 </div>
               </div>
 
-              {/* Baris 2: Grafik Donat Proporsi & Grafik Batang Vertikal per Shift */}
               <div className="grid lg:grid-cols-2 gap-6">
-                {/* Grafik Donat SVG */}
                 <div className={`${CARD_CLASS} p-6 flex flex-col justify-between space-y-4`}>
                   <div>
                     <h2 className="font-bold text-base text-[#172554]">
@@ -1125,7 +1305,6 @@ export default function AdminView({ activeTab }) {
                   </div>
                 </div>
 
-                {/* Grafik Batang Vertikal (Vertical Bar Chart) per Shift */}
                 <div className={`${CARD_CLASS} p-6 space-y-4`}>
                   <div>
                     <h2 className="font-bold text-base text-[#172554]">
@@ -1172,7 +1351,6 @@ export default function AdminView({ activeTab }) {
                 </div>
               </div>
 
-              {/* Baris 3: Grafik Batang Horizontal Tingkat Keterlambatan per Jenis Tugas */}
               {dsInsights.by_task_title && dsInsights.by_task_title.length > 0 && (
                 <div className={`${CARD_CLASS} p-6 space-y-4`}>
                   <div>
@@ -1224,7 +1402,6 @@ export default function AdminView({ activeTab }) {
             </>
           ) : null}
 
-          {/* Baris 4: Perbandingan Durasi Aktual vs Estimasi */}
           <div className={`${CARD_CLASS} p-6 space-y-4`}>
             <div className="flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-[#2563EB]" />

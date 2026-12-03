@@ -1,38 +1,42 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
   Clock,
   Play,
-  Camera,
-  Plus,
-  Trash2,
-  Send,
-  X,
   CheckSquare,
   Square,
+  Camera,
+  AlertTriangle,
+  Plus,
+  Trash2,
   MessageSquare,
+  Send,
   ListTodo,
+  Timer,
+  X,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
 
 const CARD_CLASS =
-  'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_8px_24px_rgba(37,99,235,0.09)]';
+  'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300';
 
-function compressImageFile(file) {
+// Helper: Kompres foto bukti agar ringan dikirim ke API
+function compressImageToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
-        const maxWidth = 900;
-        const scale = Math.min(1, maxWidth / img.width);
+        const maxWidth = 640;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.75));
+        resolve(canvas.toDataURL('image/jpeg', 0.65));
       };
       img.onerror = reject;
       img.src = event.target.result;
@@ -42,165 +46,231 @@ function compressImageFile(file) {
   });
 }
 
-export default function StaffView({ user, activeMenu }) {
+// Helper: Format durasi detik ke tampilan MM:SS atau JJ:MM:DD
+function formatElapsedTimer(totalSeconds) {
+  const safeSec = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safeSec / 3600);
+  const mins = Math.floor((safeSec % 3600) / 60);
+  const secs = safeSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (hrs > 0) return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+  return `${pad(mins)}:${pad(secs)}`;
+}
+
+export default function StaffView({ activeTab = 'tasks', user: userProp }) {
+  const currentUser = useMemo(() => {
+    if (userProp?.name) return userProp;
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}');
+    } catch {
+      return { name: 'Budi Santoso (OB)', role: 'staff' };
+    }
+  }, [userProp]);
+
   const [tasks, setTasks] = useState([]);
   const [todos, setTodos] = useState([]);
-  const [newTodo, setNewTodo] = useState('');
-  const [photoPreviews, setPhotoPreviews] = useState({});
-  const [submittingTaskId, setSubmittingTaskId] = useState(null);
-
-  const [myFeedbacks, setMyFeedbacks] = useState([]);
-  const [feedbackMsg, setFeedbackMsg] = useState('');
-  const [sendingFeedback, setSendingFeedback] = useState(false);
+  const [feedbacks, setFeedbacks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [notice, setNotice] = useState({ text: '', error: false });
 
-  const fetchTasks = async () => {
+  // State foto bukti per tugas
+  const [photoDrafts, setPhotoDrafts] = useState({});
+  const [updatingTaskId, setUpdatingTaskId] = useState(null);
+
+  // State To-Do Mandiri
+  const [newTodoTitle, setNewTodoTitle] = useState('');
+  const [savingTodo, setSavingTodo] = useState(false);
+
+  // State Laporan Kendala / Masukan
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [sendingFeedback, setSendingFeedback] = useState(false);
+
+  // Timer 1 detik untuk menghitung durasi kerja real-time
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNowTick(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const fetchStaffData = async () => {
+    setLoading(true);
     try {
-      const res = await api.get('/tasks');
-      setTasks(res.data.data || []);
+      const [tasksRes, todosRes, fbRes] = await Promise.all([
+        api.get('/tasks'),
+        api.get('/todos'),
+        api.get('/feedbacks'),
+      ]);
+      setTasks(tasksRes.data.data || []);
+      setTodos(todosRes.data.data || []);
+      setFeedbacks(fbRes.data.data || []);
     } catch (err) {
       setNotice({
-        text: err.response?.data?.message || 'Gagal memuat daftar tugas.',
+        text: err.response?.data?.message || 'Gagal memuat daftar tugas staf.',
         error: true,
       });
-    }
-  };
-
-  const fetchTodos = async () => {
-    try {
-      const res = await api.get('/todos');
-      setTodos(res.data.data || []);
-    } catch {
-      setTodos([]);
-    }
-  };
-
-  const fetchMyFeedbacks = async () => {
-    try {
-      const res = await api.get('/feedbacks');
-      setMyFeedbacks(res.data.data || []);
-    } catch {
-      setMyFeedbacks([]);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchTasks();
-    fetchTodos();
-    fetchMyFeedbacks();
+    fetchStaffData();
   }, []);
 
-  const handleToggleChecklist = async (taskId, itemId, currentChecked) => {
+  const handleToggleChecklistItem = async (task, item) => {
+    const nextChecked = !item.is_checked;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              checklist_items: (t.checklist_items || []).map((ci) =>
+                ci.id === item.id ? { ...ci, is_checked: nextChecked } : ci
+              ),
+            }
+          : t
+      )
+    );
+
     try {
-      await api.patch(`/tasks/${taskId}/checklist/${itemId}`, {
-        is_checked: !currentChecked,
+      await api.patch(`/tasks/${task.id}/checklist/${item.id}`, {
+        is_checked: nextChecked,
       });
-      fetchTasks();
+
+      // Otomatis ubah status ke Sedang Dikerjakan jika masih Belum Dikerjakan
+      if (nextChecked && task.status === 'pending') {
+        await api.patch(`/tasks/${task.id}/status`, { status: 'in_progress' });
+        fetchStaffData();
+      }
     } catch (err) {
       setNotice({
-        text: err.response?.data?.message || 'Gagal memperbarui langkah checklist.',
+        text: err.response?.data?.message || 'Gagal memperbarui butir checklist.',
         error: true,
       });
+      fetchStaffData();
     }
   };
 
-  const handleSelectPhoto = async (taskId, file) => {
+  const handlePhotoUpload = async (taskId, file) => {
     if (!file) return;
     try {
-      const compressedDataUrl = await compressImageFile(file);
-      setPhotoPreviews((prev) => ({ ...prev, [taskId]: compressedDataUrl }));
+      const compressedDataUrl = await compressImageToDataUrl(file);
+      setPhotoDrafts((prev) => ({ ...prev, [taskId]: compressedDataUrl }));
+      setNotice({ text: 'Foto bukti siap dilampirkan saat menyelesaikan tugas.', error: false });
     } catch {
-      setNotice({ text: 'Gagal memproses file foto. Coba pilih gambar lain.', error: true });
+      setNotice({ text: 'Gagal memproses file gambar. Gunakan format JPG/PNG.', error: true });
     }
   };
 
-  const handleUpdateTaskStatus = async (taskId, newStatus) => {
-    setSubmittingTaskId(taskId);
+  const handleChangeTaskStatus = async (task, nextStatus) => {
+    const items = task.checklist_items || [];
+    const checkedCount = items.filter((i) => i.is_checked).length;
+
+    if (nextStatus === 'completed' && items.length > 0 && checkedCount < items.length) {
+      setNotice({
+        text: `Selesaikan dan centang seluruh butir checklist (${checkedCount}/${items.length}) terlebih dahulu.`,
+        error: true,
+      });
+      return;
+    }
+
+    setUpdatingTaskId(task.id);
     setNotice({ text: '', error: false });
     try {
-      const payload = { status: newStatus };
-      if (newStatus === 'completed' && photoPreviews[taskId]) {
-        payload.proof_photo_url = photoPreviews[taskId];
-      }
-      await api.patch(`/tasks/${taskId}/status`, payload);
+      await api.patch(`/tasks/${task.id}/status`, {
+        status: nextStatus,
+        proof_photo_url: photoDrafts[task.id] || task.proof_photo_url || null,
+      });
       setNotice({
         text:
-          newStatus === 'completed'
-            ? 'Tugas berhasil ditandai selesai dan dipindahkan ke riwayat!'
-            : 'Status tugas diubah menjadi Sedang Dikerjakan.',
+          nextStatus === 'completed'
+            ? `Tugas "${task.title}" berhasil ditandai Selesai!`
+            : `Timer kerja dimulai untuk tugas "${task.title}".`,
         error: false,
       });
-      fetchTasks();
+      fetchStaffData();
     } catch (err) {
       setNotice({
         text: err.response?.data?.message || 'Gagal memperbarui status tugas.',
         error: true,
       });
     } finally {
-      setSubmittingTaskId(null);
+      setUpdatingTaskId(null);
     }
   };
 
   const handleAddTodo = async (e) => {
     e.preventDefault();
-    if (!newTodo.trim()) return;
+    if (!newTodoTitle.trim()) return;
+    setSavingTodo(true);
     try {
-      await api.post('/todos', { title: newTodo.trim() });
-      setNewTodo('');
-      setNotice({ text: 'Catatan tugas mandiri berhasil ditambahkan.', error: false });
-      fetchTodos();
+      await api.post('/todos', { title: newTodoTitle.trim() });
+      setNewTodoTitle('');
+      fetchStaffData();
     } catch (err) {
-      setNotice({ text: err.response?.data?.message || 'Gagal menambah catatan.', error: true });
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menambah catatan mandiri.',
+        error: true,
+      });
+    } finally {
+      setSavingTodo(false);
     }
   };
 
   const handleToggleTodo = async (todo) => {
     try {
       await api.patch(`/todos/${todo.id}`, { is_done: !todo.is_done });
-      fetchTodos();
+      fetchStaffData();
     } catch {
-      // Abaikan sementara
+      setNotice({ text: 'Gagal memperbarui status catatan.', error: true });
     }
   };
 
-  const handleDeleteTodo = async (id) => {
+  const handleDeleteTodo = async (todoId) => {
     try {
-      await api.delete(`/todos/${id}`);
-      fetchTodos();
+      await api.delete(`/todos/${todoId}`);
+      fetchStaffData();
     } catch {
-      // Abaikan sementara
+      setNotice({ text: 'Gagal menghapus catatan.', error: true });
     }
   };
 
   const handleSendFeedback = async (e) => {
     e.preventDefault();
-    if (!feedbackMsg.trim()) return;
+    if (!feedbackMessage.trim()) return;
     setSendingFeedback(true);
     try {
       await api.post('/feedbacks', {
-        sender_name: user.name,
+        sender_name: currentUser.name || 'Budi Santoso (OB)',
         sender_role: 'Staf Operasional (OB)',
-        message: feedbackMsg.trim(),
+        message: feedbackMessage.trim(),
       });
-      setFeedbackMsg('');
+      setFeedbackMessage('');
       setNotice({
-        text: 'Masukan Anda berhasil dikirim ke Kotak Masukan Admin.',
+        text: 'Laporan kendala / masukan berhasil dikirim ke Admin.',
         error: false,
       });
-      fetchMyFeedbacks();
+      fetchStaffData();
     } catch (err) {
-      setNotice({ text: err.response?.data?.message || 'Gagal mengirim masukan.', error: true });
+      setNotice({
+        text: err.response?.data?.message || 'Gagal mengirim masukan.',
+        error: true,
+      });
     } finally {
       setSendingFeedback(false);
     }
   };
 
-  const activeTasks = tasks.filter((t) => t.status !== 'completed');
-  const completedTasks = tasks.filter((t) => t.status === 'completed');
+  const getRiskBadge = (risk) => {
+    if (risk === 'On Track') return 'bg-teal-50 text-[#0D9488] border border-teal-200';
+    if (risk === 'Need Attention') return 'bg-amber-50 text-[#F59E0B] border border-amber-200';
+    return 'bg-red-50 text-red-700 border border-red-200';
+  };
 
-  const activeTodos = todos.filter((t) => !t.is_done);
-  const doneTodos = todos.filter((t) => t.is_done);
-  const resolvedFeedbackCount = myFeedbacks.filter((f) => f.status === 'resolved').length;
+  const completedTasksCount = tasks.filter((t) => t.status === 'completed').length;
+  const activeTasksCount = tasks.length - completedTasksCount;
 
   return (
     <div className="space-y-6">
@@ -219,435 +289,452 @@ export default function StaffView({ user, activeMenu }) {
         </div>
       )}
 
-      {/* ==================== MENU 1: TUGAS WAJIB HARIAN ==================== */}
-      {activeMenu === 'tasks' && (
-        <div className="space-y-8">
-          <section className="space-y-4">
-            <div className={`${CARD_CLASS} p-5`}>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
-                Tugas Wajib Aktif ({activeTasks.length})
+      {/* ==================== TAB 2: TO-DO LIST MANDIRI ==================== */}
+      {activeTab === 'todos' && (
+        <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5`}>
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+            <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
+              <ListTodo className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-bold text-[#172554]">
+                Catatan Tugas Mandiri (To-Do List)
               </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Centang seluruh langkah pekerjaan, lampirkan foto bukti, lalu tekan Tandai Selesai.
+              <p className="text-xs text-slate-500">
+                Catat pekerjaan tambahan di luar jadwal checklist wajib harianmu.
               </p>
             </div>
+          </div>
 
-            {activeTasks.length === 0 ? (
-              <div className={`${CARD_CLASS} p-8 text-center space-y-2`}>
-                <CheckCircle2 className="w-8 h-8 text-[#0D9488] mx-auto" />
-                <p className="font-bold text-sm text-slate-800">Semua Tugas Wajib Sudah Selesai!</p>
+          <form onSubmit={handleAddTodo} className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Contoh: Rapikan rak handuk bersih di ruang loker..."
+              value={newTodoTitle}
+              onChange={(e) => setNewTodoTitle(e.target.value)}
+              className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+              required
+            />
+            <button
+              type="submit"
+              disabled={savingTodo}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition"
+            >
+              <Plus className="w-4 h-4" /> Tambah
+            </button>
+          </form>
+
+          {todos.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-8 bg-[#F4F8FD] rounded-xl border border-blue-100">
+              Belum ada catatan mandiri. Tambahkan catatan pertamamu di atas.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {todos.map((todo) => (
+                <div
+                  key={todo.id}
+                  className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 transition ${
+                    todo.is_done
+                      ? 'bg-teal-50/50 border-teal-200'
+                      : 'bg-[#F4F8FD] border-blue-100'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleToggleTodo(todo)}
+                    className="flex items-center gap-3 text-left flex-1"
+                  >
+                    {todo.is_done ? (
+                      <CheckSquare className="w-5 h-5 text-[#0D9488] shrink-0" />
+                    ) : (
+                      <Square className="w-5 h-5 text-[#2563EB] shrink-0" />
+                    )}
+                    <div>
+                      <p
+                        className={`text-xs sm:text-sm font-semibold ${
+                          todo.is_done ? 'line-through text-slate-400' : 'text-slate-900'
+                        }`}
+                      >
+                        {todo.title}
+                      </p>
+                      <p className="text-[11px] text-slate-400">{formatDateTime(todo.created_at)}</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTodo(todo.id)}
+                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                    title="Hapus catatan"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== TAB 3: KOTAK MASUKAN & BALASAN ADMIN ==================== */}
+      {activeTab === 'feedbacks' && (
+        <div className="space-y-6">
+          <form onSubmit={handleSendFeedback} className={`${CARD_CLASS} p-5 sm:p-6 space-y-4`}>
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-50 text-[#F59E0B]">
+                <MessageSquare className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-lg sm:text-xl font-bold text-[#172554]">
+                  Kirim Laporan Kendala / Masukan ke Admin
+                </h1>
                 <p className="text-xs text-slate-500">
-                  Tidak ada tugas aktif yang tersisa saat ini.
+                  Laporkan stok perlengkapan habis, kerusakan alat, atau kendala jadwal shift.
                 </p>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {activeTasks.map((task) => {
-                  const items = task.checklist_items || [];
-                  const checkedCount = items.filter((i) => i.is_checked).length;
-                  const allChecked = items.length > 0 && checkedCount === items.length;
+            </div>
 
+            <textarea
+              rows="3"
+              placeholder="Tuliskan kendala operasional di lapangan..."
+              value={feedbackMessage}
+              onChange={(e) => setFeedbackMessage(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl p-3.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+              required
+            />
+
+            <button
+              type="submit"
+              disabled={sendingFeedback}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-xs sm:text-sm font-semibold transition"
+            >
+              <Send className="w-4 h-4" />
+              {sendingFeedback ? 'Mengirim...' : 'Kirim Laporan Sekarang'}
+            </button>
+          </form>
+
+          <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-4`}>
+            <h2 className="font-bold text-base text-[#172554]">
+              Riwayat Laporan & Balasan Admin ({feedbacks.length})
+            </h2>
+
+            {feedbacks.length === 0 ? (
+              <p className="text-xs text-slate-500">Belum ada laporan yang kamu kirimkan.</p>
+            ) : (
+              <div className="space-y-3">
+                {feedbacks.map((fb) => {
+                  const isResolved = (fb.status || 'pending') === 'resolved';
                   return (
-                    <div key={task.id} className={`${CARD_CLASS} p-5 space-y-4`}>
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <span className="text-[11px] font-semibold uppercase text-[#2563EB]">
-                            {task.category_name || 'Operasional'}
-                          </span>
-                          <h2 className="font-bold text-base text-[#172554]">{task.title}</h2>
-                          <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                            <Clock className="w-3.5 h-3.5" /> Tenggat: {formatDateTime(task.due_at)}
-                          </p>
-                        </div>
+                    <div
+                      key={fb.id}
+                      className={`p-4 rounded-xl border-l-4 border border-slate-200 space-y-2 ${
+                        isResolved
+                          ? 'border-l-[#0D9488] bg-teal-50/30'
+                          : 'border-l-[#F59E0B] bg-[#F8FAFC]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-500">{formatDateTime(fb.created_at)}</span>
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                            task.risk_label === 'On Track'
-                              ? 'bg-teal-50 text-[#0D9488] border border-teal-200'
-                              : task.risk_label === 'Need Attention'
-                              ? 'bg-amber-50 text-[#F59E0B] border border-amber-200'
-                              : 'bg-red-50 text-red-700 border border-red-200'
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            isResolved
+                              ? 'bg-teal-100 text-[#0D9488]'
+                              : 'bg-amber-100 text-[#F59E0B]'
                           }`}
+                        >
+                          {isResolved ? 'Sudah Diatasi Admin' : 'Menunggu Tindak Lanjut'}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-800">{fb.message}</p>
+                      {fb.admin_reply && (
+                        <div className="p-3 rounded-lg bg-white border border-teal-200 text-xs space-y-1">
+                          <p className="font-bold text-[#0D9488]">
+                            Balasan Admin ({formatDateTime(fb.replied_at)}):
+                          </p>
+                          <p className="text-slate-700">{fb.admin_reply}</p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 1 (DEFAULT): DAFTAR TUGAS & CHECKLIST REAL-TIME ==================== */}
+      {activeTab !== 'todos' && activeTab !== 'feedbacks' && (
+        <div className="space-y-5">
+          {/* Header Ringkas Staf */}
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                Daftar Tugas Harian — {currentUser.name || 'Staf OB'}
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {activeTasksCount} tugas aktif • {completedTasksCount} tugas selesai
+              </p>
+            </div>
+            <button
+              onClick={fetchStaffData}
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Tugas
+            </button>
+          </div>
+
+          {tasks.length === 0 ? (
+            <div className={`${CARD_CLASS} p-8 text-center text-xs text-slate-500`}>
+              Belum ada tugas operasional yang dijadwalkan untuk akunmu saat ini.
+            </div>
+          ) : (
+            <div className="grid lg:grid-cols-2 gap-5">
+              {tasks.map((task) => {
+                const items = task.checklist_items || [];
+                const checkedCount = items.filter((i) => i.is_checked).length;
+                const totalItems = items.length;
+                const progressPct =
+                  totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
+
+                // Hitung target durasi (menit) dan timer berjalan real-time
+                const scheduledMs = new Date(task.scheduled_start).getTime();
+                const dueMs = new Date(task.due_at).getTime();
+                const fallbackTargetMin = Math.max(Math.round((dueMs - scheduledMs) / 60000), 15);
+                const targetMinutes = Number(task.estimated_duration_minutes) || fallbackTargetMin;
+
+                const startReferenceMs = task.started_at
+                  ? new Date(task.started_at).getTime()
+                  : scheduledMs;
+                const elapsedSeconds =
+                  task.status === 'in_progress'
+                    ? Math.max(0, (nowTick - startReferenceMs) / 1000)
+                    : task.status === 'completed' && task.started_at && task.completed_at
+                    ? Math.max(
+                        0,
+                        (new Date(task.completed_at).getTime() -
+                          new Date(task.started_at).getTime()) /
+                          1000
+                      )
+                    : 0;
+
+                const elapsedMinutes = elapsedSeconds / 60;
+                const isOverTarget = elapsedMinutes > targetMinutes;
+                const isNearTarget =
+                  !isOverTarget && elapsedMinutes >= targetMinutes * 0.8;
+
+                const previewPhoto = photoDrafts[task.id] || task.proof_photo_url;
+
+                return (
+                  <div
+                    key={task.id}
+                    className={`${CARD_CLASS} p-5 flex flex-col justify-between space-y-4 border-t-4 ${
+                      task.status === 'completed'
+                        ? 'border-t-[#0D9488]'
+                        : task.status === 'in_progress'
+                        ? 'border-t-[#2563EB]'
+                        : 'border-t-slate-300'
+                    }`}
+                  >
+                    <div className="space-y-3.5">
+                      {/* Baris Kategori & Status Risiko AI */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#2563EB] border border-blue-200">
+                          {task.category_name || 'Operasional'}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getRiskBadge(
+                            task.risk_label
+                          )}`}
                         >
                           {task.risk_label}
                         </span>
                       </div>
 
-                      <div className="space-y-2">
+                      {/* Judul & Tenggat */}
+                      <div>
+                        <h2 className="text-base sm:text-lg font-bold text-[#172554]">
+                          {task.title}
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                          Batas Tenggat: <strong className="text-slate-700">{formatDateTime(task.due_at)}</strong>
+                        </p>
+                      </div>
+
+                      {/* TIMER DURASI KERJA REAL-TIME */}
+                      <div
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                          task.status === 'completed'
+                            ? 'bg-teal-50/70 border-teal-200 text-[#0D9488]'
+                            : task.status === 'in_progress'
+                            ? isOverTarget
+                              ? 'bg-red-50 border-red-200 text-red-700'
+                              : isNearTarget
+                              ? 'bg-amber-50 border-amber-200 text-[#F59E0B]'
+                              : 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                            : 'bg-[#F8FAFC] border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Timer className="w-4 h-4 shrink-0" />
+                          <div>
+                            <p className="font-bold">
+                              {task.status === 'in_progress'
+                                ? `Timer Berjalan: ${formatElapsedTimer(elapsedSeconds)}`
+                                : task.status === 'completed'
+                                ? `Durasi Selesai: ${Math.max(1, Math.round(elapsedMinutes))} menit`
+                                : 'Siap Dikerjakan'}
+                            </p>
+                            <p className="text-[11px] opacity-85">
+                              Target Estimasi Template: {targetMinutes} menit
+                            </p>
+                          </div>
+                        </div>
+
+                        {task.status === 'in_progress' && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              isOverTarget
+                                ? 'bg-red-100 text-red-700'
+                                : isNearTarget
+                                ? 'bg-amber-100 text-[#F59E0B]'
+                                : 'bg-blue-100 text-[#2563EB]'
+                            }`}
+                          >
+                            {isOverTarget
+                              ? 'Melebihi Target'
+                              : isNearTarget
+                              ? 'Mendekati Batas'
+                              : 'Dalam Target'}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* PROGRESS BAR CHECKLIST REAL-TIME */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700">
+                            Progres Checklist ({checkedCount}/{totalItems} langkah)
+                          </span>
+                          <span className="font-extrabold text-[#2563EB]">{progressPct}%</span>
+                        </div>
+                        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              progressPct === 100
+                                ? 'bg-[#0D9488]'
+                                : 'bg-gradient-to-r from-[#2563EB] to-teal-400'
+                            }`}
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Daftar Butir Checklist */}
+                      <div className="space-y-2 pt-1">
                         {items.map((item) => (
                           <button
                             key={item.id}
                             type="button"
-                            onClick={() => handleToggleChecklist(task.id, item.id, item.is_checked)}
-                            className={`w-full flex items-start gap-2.5 p-3 rounded-xl border text-left text-xs sm:text-sm transition ${
+                            disabled={task.status === 'completed'}
+                            onClick={() => handleToggleChecklistItem(task, item)}
+                            className={`w-full p-2.5 rounded-xl border text-left text-xs flex items-start gap-2.5 transition ${
                               item.is_checked
-                                ? 'bg-teal-50/70 border-teal-200 text-slate-500'
-                                : 'bg-[#F4F8FD] border-blue-100 text-slate-800 hover:border-[#2563EB]'
+                                ? 'bg-teal-50/60 border-teal-200 text-slate-500'
+                                : 'bg-[#F8FAFC] border-slate-200 hover:border-[#2563EB] text-slate-800'
                             }`}
                           >
                             {item.is_checked ? (
                               <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
                             ) : (
-                              <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                              <Square className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
                             )}
-                            <span className={item.is_checked ? 'line-through' : ''}>
+                            <span className={item.is_checked ? 'line-through' : 'font-medium'}>
                               {item.item_name}
                             </span>
                           </button>
                         ))}
                       </div>
 
-                      <div className="bg-[#F4F8FD] p-3.5 rounded-xl border border-dashed border-blue-300 space-y-2.5">
-                        <label className="flex items-center justify-between cursor-pointer text-xs font-semibold text-slate-700">
-                          <span className="inline-flex items-center gap-1.5 text-[#2563EB]">
+                      {/* Unggah Foto Bukti Penyelesaian */}
+                      {task.status !== 'completed' && (
+                        <div className="pt-1 space-y-2">
+                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-blue-300 bg-[#F4F8FD] hover:bg-blue-50 text-[#2563EB] text-xs font-semibold cursor-pointer transition">
                             <Camera className="w-4 h-4" />
-                            {photoPreviews[task.id]
-                              ? 'Ganti Foto Bukti Penyelesaian'
-                              : 'Lampirkan Foto Bukti Penyelesaian (Opsional)'}
-                          </span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleSelectPhoto(task.id, e.target.files?.[0])}
-                            className="hidden"
-                          />
-                        </label>
+                            <span>
+                              {previewPhoto ? 'Ganti Foto Bukti Kerja' : 'Unggah Foto Bukti Kerja'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => handlePhotoUpload(task.id, e.target.files?.[0])}
+                            />
+                          </label>
 
-                        {photoPreviews[task.id] && (
+                          {previewPhoto && (
+                            <img
+                              src={previewPhoto}
+                              alt="Pratinjau Foto Bukti"
+                              className="w-full h-36 object-cover rounded-xl border border-blue-200"
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      {task.status === 'completed' && task.proof_photo_url && (
+                        <div className="space-y-1">
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            Foto Bukti Tersimpan:
+                          </p>
                           <img
-                            src={photoPreviews[task.id]}
-                            alt="Pratinjau Bukti"
-                            className="h-36 w-full object-cover rounded-lg border border-blue-200"
+                            src={task.proof_photo_url}
+                            alt="Foto Bukti Selesai"
+                            className="w-full h-36 object-cover rounded-xl border border-teal-200"
                           />
-                        )}
-                      </div>
+                        </div>
+                      )}
+                    </div>
 
-                      <div className="flex flex-wrap gap-2.5 pt-1">
-                        {task.status === 'pending' && (
-                          <button
-                            type="button"
-                            disabled={submittingTaskId === task.id}
-                            onClick={() => handleUpdateTaskStatus(task.id, 'in_progress')}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition"
-                          >
-                            <Play className="w-3.5 h-3.5" /> Mulai Kerjakan
-                          </button>
-                        )}
-
+                    {/* Tombol Aksi Status Tugas */}
+                    <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+                      {task.status === 'pending' && (
                         <button
                           type="button"
-                          disabled={submittingTaskId === task.id || !allChecked}
-                          onClick={() => handleUpdateTaskStatus(task.id, 'completed')}
-                          className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
-                            allChecked
-                              ? 'bg-[#0D9488] hover:bg-teal-700 text-white'
-                              : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                          }`}
+                          disabled={updatingTaskId === task.id}
+                          onClick={() => handleChangeTaskStatus(task, 'in_progress')}
+                          className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          {allChecked
-                            ? 'Tandai Selesai'
-                            : `Selesaikan Checklist (${checkedCount}/${items.length})`}
+                          <Play className="w-4 h-4" /> Mulai Kerjakan
                         </button>
-                      </div>
+                      )}
+
+                      {task.status === 'in_progress' && (
+                        <button
+                          type="button"
+                          disabled={updatingTaskId === task.id}
+                          onClick={() => handleChangeTaskStatus(task, 'completed')}
+                          className="w-full py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          {updatingTaskId === task.id
+                            ? 'Menyimpan...'
+                            : 'Tandai Tugas Selesai'}
+                        </button>
+                      )}
+
+                      {task.status === 'completed' && (
+                        <div className="w-full py-2 rounded-xl bg-teal-50 border border-teal-200 text-[#0D9488] text-xs font-bold text-center flex items-center justify-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4" />
+                          Selesai pada {formatDateTime(task.completed_at)}
+                        </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-3 pt-4 border-t border-blue-200/80">
-            <h2 className="text-base sm:text-lg font-bold text-[#172554]">
-              Riwayat Tugas Selesai ({completedTasks.length})
-            </h2>
-
-            {completedTasks.length === 0 ? (
-              <p className="text-xs text-slate-500">Belum ada riwayat tugas yang diselesaikan.</p>
-            ) : (
-              <div className="grid sm:grid-cols-2 gap-4">
-                {completedTasks.map((task) => (
-                  <div key={task.id} className={`${CARD_CLASS} p-4 space-y-2.5`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-sm text-slate-900">{task.title}</p>
-                        <p className="text-[11px] text-[#0D9488] font-medium mt-0.5">
-                          Selesai pada: {formatDateTime(task.completed_at)}
-                        </p>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-[#0D9488] border border-teal-200">
-                        Selesai
-                      </span>
-                    </div>
-
-                    {task.proof_photo_url && (
-                      <img
-                        src={task.proof_photo_url}
-                        alt="Bukti Selesai"
-                        className="h-32 w-full object-cover rounded-xl border border-slate-200"
-                      />
-                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* ==================== MENU 2: TO-DO LIST MANDIRI (FULL-WIDTH PROPORTIONAL) ==================== */}
-      {activeMenu === 'todos' && (
-        <div className="w-full space-y-6">
-          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-blue-50 text-[#2563EB]">
-                <ListTodo className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
-                  To-Do List Mandiri Staf
-                </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Catatan pekerjaan tambahan inisiatif Anda di luar jadwal checklist wajib (terpantau oleh Admin).
-                </p>
-              </div>
+                );
+              })}
             </div>
-
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
-                Aktif: {activeTodos.length}
-              </span>
-              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
-                Selesai: {doneTodos.length}
-              </span>
-            </div>
-          </div>
-
-          <form onSubmit={handleAddTodo} className={`${CARD_CLASS} p-4 flex flex-col sm:flex-row gap-2.5`}>
-            <input
-              type="text"
-              placeholder="Tulis catatan pekerjaan tambahan (misal: Rapikan stok handuk dan cairan disinfektan di gudang)..."
-              value={newTodo}
-              onChange={(e) => setNewTodo(e.target.value)}
-              className="flex-1 border border-blue-200 rounded-xl px-4 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
-              required
-            />
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition"
-            >
-              <Plus className="w-4 h-4" /> Tambah Catatan
-            </button>
-          </form>
-
-          <div className="grid lg:grid-cols-2 gap-6">
-            {/* Kolom Kiri: Catatan Aktif */}
-            <div className={`${CARD_CLASS} p-5 space-y-3`}>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 className="font-bold text-sm text-[#172554]">
-                  Daftar Pekerjaan Aktif ({activeTodos.length})
-                </h2>
-                <span className="text-[11px] text-slate-400">Klik untuk menandai selesai</span>
-              </div>
-
-              {activeTodos.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-[#F4F8FD] p-5 rounded-xl text-center border border-blue-100">
-                  Belum ada catatan aktif. Tambahkan tugas mandiri baru melalui kolom di atas.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {activeTodos.map((todo) => (
-                    <div
-                      key={todo.id}
-                      className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-100 hover:border-[#2563EB] flex items-center justify-between gap-3 transition"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleTodo(todo)}
-                        className="flex items-start gap-2.5 text-left text-xs sm:text-sm flex-1"
-                      >
-                        <Square className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-slate-800">{todo.title}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Ditambahkan: {formatDateTime(todo.created_at)}
-                          </p>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTodo(todo.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Kolom Kanan: Catatan Sudah Selesai */}
-            <div className={`${CARD_CLASS} p-5 space-y-3`}>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 className="font-bold text-sm text-[#0D9488]">
-                  Sudah Dikerjakan ({doneTodos.length})
-                </h2>
-                <span className="text-[11px] text-slate-400">Tersimpan sebagai riwayat</span>
-              </div>
-
-              {doneTodos.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-[#F8FAFC] p-5 rounded-xl text-center border border-slate-200/80">
-                  Belum ada catatan mandiri yang ditandai selesai.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {doneTodos.map((todo) => (
-                    <div
-                      key={todo.id}
-                      className="p-3.5 rounded-xl bg-teal-50/60 border border-teal-200 flex items-center justify-between gap-3 transition"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleTodo(todo)}
-                        className="flex items-start gap-2.5 text-left text-xs sm:text-sm flex-1"
-                      >
-                        <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                        <span className="line-through text-slate-500">{todo.title}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTodo(todo.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== MENU 3: KIRIM MASUKAN & STATUS BALASAN ADMIN ==================== */}
-      {activeMenu === 'feedback' && (
-        <div className="w-full space-y-6">
-          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
-                Kotak Masukan & Status Tindak Lanjut Admin
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Laporkan kendala perlengkapan kebersihan atau kerusakan alat gym dan pantau balasan dari Admin.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
-                Sudah Diatasi: {resolvedFeedbackCount} dari {myFeedbacks.length}
-              </span>
-            </div>
-          </div>
-
-          <div className="grid lg:grid-cols-5 gap-6 items-start">
-            {/* Kolom Kiri (2/5): Form Kirim Laporan Baru */}
-            <form onSubmit={handleSendFeedback} className={`${CARD_CLASS} lg:col-span-2 p-6 space-y-4`}>
-              <h2 className="font-bold text-base text-[#172554]">Kirim Laporan / Masukan Baru</h2>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Pengirim</label>
-                <input
-                  type="text"
-                  value={`${user.name} (Staf Operasional)`}
-                  disabled
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-[#F4F8FD] text-slate-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Isi Laporan / Kendala Lapangan
-                </label>
-                <textarea
-                  rows="4"
-                  placeholder="Contoh: Cairan pembersih kaca dan kain lap mikrofiber di lantai 2 perlu ditambah..."
-                  value={feedbackMsg}
-                  onChange={(e) => setFeedbackMsg(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={sendingFeedback}
-                className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition"
-              >
-                <Send className="w-4 h-4" />
-                {sendingFeedback ? 'Mengirim...' : 'Kirim Masukan Sekarang'}
-              </button>
-            </form>
-
-            {/* Kolom Kanan (3/5): Daftar Riwayat Laporan & Balasan Admin */}
-            <div className={`${CARD_CLASS} lg:col-span-3 p-6 space-y-4`}>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h2 className="font-bold text-base text-[#172554]">
-                  Riwayat Laporan Saya ({myFeedbacks.length})
-                </h2>
-                <span className="text-[11px] text-slate-400">Otomatis diperbarui saat Admin membalas</span>
-              </div>
-
-              {myFeedbacks.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-[#F4F8FD] p-6 rounded-xl text-center border border-blue-100">
-                  Anda belum pernah mengirimkan laporan atau masukan.
-                </p>
-              ) : (
-                <div className="space-y-3.5">
-                  {myFeedbacks.map((fb) => {
-                    const isResolved = (fb.status || 'pending') === 'resolved';
-                    return (
-                      <div
-                        key={fb.id}
-                        className={`p-4 rounded-xl border-l-4 border space-y-2.5 transition ${
-                          isResolved
-                            ? 'bg-teal-50/30 border-teal-200 border-l-[#0D9488]'
-                            : 'bg-[#F8FAFC] border-slate-200 border-l-[#F59E0B]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] text-slate-500 inline-flex items-center gap-1">
-                            <MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />
-                            Dikirim: {formatDateTime(fb.created_at)}
-                          </span>
-
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                              isResolved
-                                ? 'bg-teal-100 text-[#0D9488]'
-                                : 'bg-amber-100 text-[#F59E0B]'
-                            }`}
-                          >
-                            {isResolved ? '✓ Sudah Diatasi & Dibalas Admin' : 'Menunggu Balasan Admin'}
-                          </span>
-                        </div>
-
-                        <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">{fb.message}</p>
-
-                        {isResolved && fb.admin_reply && (
-                          <div className="p-3 rounded-xl bg-white border border-teal-200 space-y-1 shadow-2xs">
-                            <div className="flex items-center justify-between text-[11px] font-bold text-[#0D9488]">
-                              <span>Balasan Admin Gymnasyum</span>
-                              <span>{formatDateTime(fb.replied_at)}</span>
-                            </div>
-                            <p className="text-xs text-slate-700 leading-relaxed">{fb.admin_reply}</p>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+          )}
         </div>
       )}
     </div>

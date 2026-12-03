@@ -405,7 +405,7 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
   }
 });
 
-// 8. ADMIN: RINGKASAN DASBOR (KONSISTEN DENGAN DATA AI)
+// 8. ADMIN: RINGKASAN DASBOR + 10 RIWAYAT AUDIT AI TERAKHIR
 router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, res) => {
   try {
     const [tasksRes, feedbacksRes, summaryRes] = await Promise.all([
@@ -420,7 +420,7 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
         FROM feedbacks
         ORDER BY created_at DESC
       `),
-      pool.query('SELECT * FROM ai_summaries ORDER BY created_at DESC LIMIT 1'),
+      pool.query('SELECT * FROM ai_summaries ORDER BY created_at DESC LIMIT 10'),
     ]);
 
     const allTasks = tasksRes.rows;
@@ -433,16 +433,17 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
     const at_risk_count = allTasks.filter((t) => t.risk_label === 'At Risk').length;
     const completion_rate = total_tasks > 0 ? Math.round((completed_count / total_tasks) * 100) : 0;
 
-    let latestSummary = summaryRes.rows[0] || null;
-    if (latestSummary) {
+    const aiHistory = summaryRes.rows.map((row) => {
       const savedCards =
-        latestSummary.priority_tasks_json &&
-        !Array.isArray(latestSummary.priority_tasks_json) &&
-        latestSummary.priority_tasks_json.cards
-          ? latestSummary.priority_tasks_json.cards
+        row.priority_tasks_json &&
+        !Array.isArray(row.priority_tasks_json) &&
+        row.priority_tasks_json.cards
+          ? row.priority_tasks_json.cards
           : buildAiCards(allTasks, allFeedbacks);
-      latestSummary = { ...latestSummary, cards: savedCards };
-    }
+      return { ...row, cards: savedCards };
+    });
+
+    const latestSummary = aiHistory[0] || null;
 
     res.json({
       status: 'success',
@@ -457,6 +458,7 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
           completion_rate,
         },
         latest_ai_summary: latestSummary,
+        ai_history: aiHistory,
         last_updated: new Date().toISOString(),
       },
     });
