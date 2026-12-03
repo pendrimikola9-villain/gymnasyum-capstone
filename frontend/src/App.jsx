@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dumbbell,
   LogOut,
@@ -19,19 +19,38 @@ import {
   ShieldCheck,
   UserCheck,
   CheckCircle2,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import api from './api';
 import LandingPage from './components/LandingPage';
 import AdminView from './components/AdminView';
 import StaffView from './components/StaffView';
 
-const GRID_BG_STYLE = {
+const LIGHT_GRID_STYLE = {
   backgroundImage:
     'linear-gradient(to right, rgba(37, 99, 235, 0.065) 1px, transparent 1px), linear-gradient(to bottom, rgba(37, 99, 235, 0.065) 1px, transparent 1px)',
   backgroundSize: '36px 36px',
 };
 
+const DARK_GRID_STYLE = {
+  backgroundImage:
+    'linear-gradient(to right, rgba(59, 130, 246, 0.10) 1px, transparent 1px), linear-gradient(to bottom, rgba(59, 130, 246, 0.10) 1px, transparent 1px)',
+  backgroundSize: '36px 36px',
+};
+
 export default function App() {
+  const [darkMode, setDarkMode] = useState(() => {
+    return localStorage.getItem('gymnasyum_theme') === 'dark';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('gymnasyum_theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
+
+  const toggleDarkMode = () => setDarkMode((prev) => !prev);
+  const gridBgStyle = darkMode ? DARK_GRID_STYLE : LIGHT_GRID_STYLE;
+
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('gymnasyum_user');
     return saved ? JSON.parse(saved) : null;
@@ -103,21 +122,27 @@ export default function App() {
   // 1. Landing Page
   if (!user && !showAuth) {
     return (
-      <LandingPage
-        onEnterLogin={() => {
-          setAuthMode('login');
-          setShowAuth(true);
-        }}
-      />
+      <div className={darkMode ? 'dark-theme' : ''}>
+        <LandingPage
+          darkMode={darkMode}
+          onToggleDarkMode={toggleDarkMode}
+          onEnterLogin={() => {
+            setAuthMode('login');
+            setShowAuth(true);
+          }}
+        />
+      </div>
     );
   }
 
-  // 2. Halaman Login & Register dengan Latar Grid #EEF4FB Seragam
+  // 2. Halaman Login & Register
   if (!user && showAuth) {
     return (
       <div
-        className="min-h-screen bg-[#EEF4FB] flex items-center justify-center p-4 sm:p-6"
-        style={GRID_BG_STYLE}
+        className={`min-h-screen flex items-center justify-center p-4 sm:p-6 transition-colors duration-300 ${
+          darkMode ? 'dark-theme bg-slate-950' : 'bg-[#EEF4FB]'
+        }`}
+        style={gridBgStyle}
       >
         <div className="max-w-5xl w-full grid lg:grid-cols-12 rounded-3xl overflow-hidden bg-white border border-blue-200/90 shadow-[0_12px_40px_rgba(23,37,84,0.10)]">
           {/* Panel Kiri: Navy (#172554) */}
@@ -166,9 +191,9 @@ export default function App() {
             </p>
           </div>
 
-          {/* Panel Kanan: Form Putih Bersih */}
+          {/* Panel Kanan: Form */}
           <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setShowAuth(false)}
@@ -177,38 +202,49 @@ export default function App() {
                 <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Halaman Utama
               </button>
 
-              <div className="inline-flex p-1 rounded-xl bg-[#EEF4FB] border border-blue-200/80 text-xs font-semibold">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setError('');
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg transition ${
-                    authMode === 'login'
-                      ? 'bg-[#2563EB] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  onClick={toggleDarkMode}
+                  title={darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
+                  className="p-2 rounded-xl border border-blue-200 bg-[#F4F8FD] text-slate-600 hover:text-[#2563EB] transition"
                 >
-                  Masuk
+                  {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setName('');
-                    setEmail('');
-                    setPassword('');
-                    setError('');
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg transition ${
-                    authMode === 'register'
-                      ? 'bg-[#2563EB] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Daftar Akun
-                </button>
+
+                <div className="inline-flex p-1 rounded-xl bg-[#EEF4FB] border border-blue-200/80 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setError('');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-lg transition ${
+                      authMode === 'login'
+                        ? 'bg-[#2563EB] text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Masuk
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('register');
+                      setName('');
+                      setEmail('');
+                      setPassword('');
+                      setError('');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-lg transition ${
+                      authMode === 'register'
+                        ? 'bg-[#2563EB] text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Daftar Akun
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -378,9 +414,14 @@ export default function App() {
     setSidebarOpen(false);
   };
 
-  // 3. Layout Utama Setelah Login dengan Latar Grid #EEF4FB Seragam
+  // 3. Layout Utama Setelah Login dengan Sakelar Mode Terang / Gelap
   return (
-    <div className="min-h-screen bg-[#EEF4FB] flex" style={GRID_BG_STYLE}>
+    <div
+      className={`min-h-screen flex transition-colors duration-300 ${
+        darkMode ? 'dark-theme bg-slate-950 text-slate-100' : 'bg-[#EEF4FB] text-slate-900'
+      }`}
+      style={gridBgStyle}
+    >
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
@@ -438,7 +479,25 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-3 border-t border-blue-900/70">
+        <div className="p-3 border-t border-blue-900/70 space-y-1.5">
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-blue-100 bg-blue-950/60 hover:bg-blue-900/70 border border-blue-800/70 transition"
+          >
+            <span className="flex items-center gap-3">
+              {darkMode ? (
+                <Sun className="w-4 h-4 text-amber-300" />
+              ) : (
+                <Moon className="w-4 h-4 text-blue-300" />
+              )}
+              <span>{darkMode ? 'Mode Terang' : 'Mode Gelap'}</span>
+            </span>
+            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-blue-900 text-blue-200">
+              {darkMode ? 'On' : 'Off'}
+            </span>
+          </button>
+
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-300 hover:bg-red-950/50 hover:text-red-200 transition"
@@ -459,14 +518,21 @@ export default function App() {
             <Menu className="w-5 h-5" />
           </button>
           <span className="font-bold text-sm text-[#172554]">Gymnasyum Monitor</span>
-          <div className="w-9" />
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            className="p-2 rounded-lg text-slate-700 hover:bg-blue-50"
+            title={darkMode ? 'Mode Terang' : 'Mode Gelap'}
+          >
+            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+          </button>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
           {user.role === 'admin' ? (
-            <AdminView activeTab={adminMenu} setActiveTab={setAdminMenu} />
+            <AdminView activeTab={adminMenu} setActiveTab={setAdminMenu} darkMode={darkMode} />
           ) : (
-            <StaffView user={user} activeMenu={staffMenu} />
+            <StaffView user={user} activeMenu={staffMenu} darkMode={darkMode} />
           )}
         </main>
       </div>

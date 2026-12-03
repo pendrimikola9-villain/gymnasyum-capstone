@@ -34,9 +34,11 @@ const AI_SERVICE_URL = import.meta.env.VITE_AI_API_URL || 'http://127.0.0.1:8000
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
-export default function AdminView({ activeTab }) {
+export default function AdminView({ activeTab, darkMode = false }) {
+  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [tasks, setTasks] = useState([]);
   const [staffTodos, setStaffTodos] = useState([]);
+  const [todoFreqFilter, setTodoFreqFilter] = useState('all');
   const [meta, setMeta] = useState({ staffs: [], categories: [], templates: [] });
   const [summaryData, setSummaryData] = useState({
     stats: {
@@ -78,12 +80,21 @@ export default function AdminView({ activeTab }) {
   const [tplDuration, setTplDuration] = useState(30);
   const [tplItems, setTplItems] = useState(['']);
 
-  // Form Penjadwalan Tugas Baru
+  // Form Penjadwalan Tugas Baru (Mendukung Template & Tugas Dadakan / Lainnya)
   const [taskTemplate, setTaskTemplate] = useState('');
   const [taskStaff, setTaskStaff] = useState('');
   const [taskTitle, setTaskTitle] = useState('');
   const [taskStart, setTaskStart] = useState('');
   const [taskDue, setTaskDue] = useState('');
+  const [customTaskItems, setCustomTaskItems] = useState(['']);
+
+  // Jam Digital Real-Time (per 1 detik)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -106,8 +117,12 @@ export default function AdminView({ activeTab }) {
       if (!tplCategory && metaPayload.categories.length > 0) {
         setTplCategory(String(metaPayload.categories[0].id));
       }
-      if (!taskTemplate && metaPayload.templates.length > 0) {
-        setTaskTemplate(String(metaPayload.templates[0].id));
+      if (!taskTemplate) {
+        if (metaPayload.templates.length > 0) {
+          setTaskTemplate(String(metaPayload.templates[0].id));
+        } else {
+          setTaskTemplate('other');
+        }
       }
       if (!taskStaff && metaPayload.staffs.length > 0) {
         setTaskStaff(String(metaPayload.staffs[0].id));
@@ -159,25 +174,23 @@ export default function AdminView({ activeTab }) {
   };
 
   const handleDuplicateTaskTomorrow = async (task) => {
-    const templateId = task.template_id || meta.templates[0]?.id;
-    if (!templateId) {
-      setNotice({ text: 'Template tugas tidak ditemukan untuk diduplikasi.', error: true });
-      return;
-    }
-
     setDuplicatingTaskId(task.id);
     setNotice({ text: '', error: false });
     try {
       const oneDayMs = 24 * 60 * 60 * 1000;
       const nextStart = new Date(new Date(task.scheduled_start).getTime() + oneDayMs).toISOString();
       const nextDue = new Date(new Date(task.due_at).getTime() + oneDayMs).toISOString();
+      const isAdhoc = task.category_name === 'Lainnya / Tugas Dadakan';
 
       await api.post('/tasks', {
-        template_id: Number(templateId),
+        template_id: isAdhoc ? 'other' : Number(task.template_id || meta.templates[0]?.id),
         assigned_to: Number(task.assigned_to),
         title: task.title,
         scheduled_start: nextStart,
         due_at: nextDue,
+        custom_items: isAdhoc
+          ? (task.checklist_items || []).map((i) => i.item_name)
+          : undefined,
       });
 
       setNotice({
@@ -252,6 +265,11 @@ export default function AdminView({ activeTab }) {
     });
   }, [tasks, searchQuery, filterStaff, filterCategory, filterStatus, filterRisk, filterDate]);
 
+  const filteredStaffTodos = useMemo(() => {
+    if (todoFreqFilter === 'all') return staffTodos;
+    return staffTodos.filter((todo) => (todo.frequency || 'daily') === todoFreqFilter);
+  }, [staffTodos, todoFreqFilter]);
+
   const resetFilters = () => {
     setSearchQuery('');
     setFilterStaff('all');
@@ -325,17 +343,30 @@ export default function AdminView({ activeTab }) {
 
   const handleCreateTask = async (e) => {
     e.preventDefault();
+    const isOtherTemplate = taskTemplate === 'other';
+    const cleanedCustomItems = customTaskItems.map((i) => i.trim()).filter(Boolean);
+
+    if (isOtherTemplate && cleanedCustomItems.length === 0) {
+      setNotice({
+        text: 'Minimal masukkan 1 langkah checklist untuk Tugas Dadakan / Lainnya.',
+        error: true,
+      });
+      return;
+    }
+
     try {
       await api.post('/tasks', {
-        template_id: Number(taskTemplate),
+        template_id: isOtherTemplate ? 'other' : Number(taskTemplate),
         assigned_to: Number(taskStaff),
         title: taskTitle.trim(),
         scheduled_start: new Date(taskStart).toISOString(),
         due_at: new Date(taskDue).toISOString(),
+        custom_items: isOtherTemplate ? cleanedCustomItems : undefined,
       });
       setTaskTitle('');
       setTaskStart('');
       setTaskDue('');
+      setCustomTaskItems(['']);
       setNotice({ text: 'Jadwal tugas baru berhasil ditugaskan ke staf.', error: false });
       fetchAllData();
     } catch (err) {
@@ -348,19 +379,75 @@ export default function AdminView({ activeTab }) {
 
   const getRiskBadge = (risk) => {
     if (risk === 'On Track') {
-      return 'bg-teal-50 text-[#0D9488] border border-teal-200';
+      return darkMode
+        ? 'bg-teal-950/80 text-teal-300 border border-teal-700'
+        : 'bg-teal-50 text-[#0D9488] border border-teal-200';
     }
     if (risk === 'Need Attention') {
-      return 'bg-amber-50 text-[#F59E0B] border border-amber-200';
+      return darkMode
+        ? 'bg-amber-950/80 text-amber-300 border border-amber-700'
+        : 'bg-amber-50 text-[#D97706] border border-amber-200';
     }
-    return 'bg-red-50 text-red-700 border border-red-200';
+    return darkMode
+      ? 'bg-red-950/80 text-red-300 border border-red-700'
+      : 'bg-red-50 text-red-700 border border-red-200';
   };
 
   const getStatusLabel = (status) => {
-    if (status === 'completed') return { text: 'Selesai', cls: 'bg-teal-100 text-[#0D9488]' };
-    if (status === 'in_progress') return { text: 'Sedang Dikerjakan', cls: 'bg-blue-100 text-[#2563EB]' };
-    return { text: 'Belum Dikerjakan', cls: 'bg-slate-100 text-slate-700' };
+    if (status === 'completed') {
+      return {
+        text: 'Selesai',
+        cls: darkMode ? 'bg-teal-950/80 text-teal-300 border border-teal-800' : 'bg-teal-100 text-[#0D9488]',
+      };
+    }
+    if (status === 'in_progress') {
+      return {
+        text: 'Sedang Dikerjakan',
+        cls: darkMode ? 'bg-blue-950/80 text-blue-300 border border-blue-800' : 'bg-blue-100 text-[#2563EB]',
+      };
+    }
+    return {
+      text: 'Belum Dikerjakan',
+      cls: darkMode ? 'bg-slate-800 text-slate-300 border border-slate-700' : 'bg-slate-100 text-slate-700',
+    };
   };
+
+  const getFrequencyBadge = (freq) => {
+    if (freq === 'weekly') {
+      return {
+        label: 'Mingguan',
+        cls: darkMode
+          ? 'bg-purple-950/80 text-purple-300 border border-purple-700'
+          : 'bg-purple-100 text-purple-700 border border-purple-200',
+      };
+    }
+    if (freq === 'monthly') {
+      return {
+        label: 'Bulanan',
+        cls: darkMode
+          ? 'bg-amber-950/80 text-amber-300 border border-amber-700'
+          : 'bg-amber-100 text-amber-800 border border-amber-200',
+      };
+    }
+    return {
+      label: 'Harian',
+      cls: darkMode
+        ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
+        : 'bg-blue-100 text-[#2563EB] border border-blue-200',
+    };
+  };
+
+  const formattedLiveDate = currentTime.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const formattedLiveClock = currentTime.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 
   const stats = summaryData.stats || {};
   const attentionTotal = (stats.need_attention_count || 0) + (stats.at_risk_count || 0);
@@ -415,7 +502,7 @@ export default function AdminView({ activeTab }) {
       {/* ==================== TAB 1: MONITORING & AI ==================== */}
       {activeTab === 'monitoring' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/90 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white/90 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs">
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
                 Dasbor Monitoring Operasional
@@ -424,12 +511,26 @@ export default function AdminView({ activeTab }) {
                 Pembaruan data terakhir: {formatDateTime(summaryData.last_updated)}
               </p>
             </div>
-            <button
-              onClick={fetchAllData}
-              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition shadow-xs"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Data
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Jam Digital Real-Time */}
+              <div className="px-3.5 py-2 rounded-xl bg-[#F4F8FD] border border-blue-200 flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-[#2563EB] shrink-0" />
+                <div className="leading-tight">
+                  <p className="text-xs sm:text-sm font-extrabold text-[#172554] tabular-nums">
+                    {formattedLiveClock}
+                  </p>
+                  <p className="text-[10px] text-slate-500">{formattedLiveDate}</p>
+                </div>
+              </div>
+
+              <button
+                onClick={fetchAllData}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition shadow-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Data
+              </button>
+            </div>
           </div>
 
           {/* Kartu Statistik Utama */}
@@ -464,7 +565,7 @@ export default function AdminView({ activeTab }) {
                   ({stats.completed_count || 0} dari {stats.total_tasks || 0} selesai)
                 </span>
               </div>
-              <div className="w-full h-2.5 bg-slate-100 rounded-full mt-2.5 overflow-hidden">
+              <div className="w-full h-2.5 bg-slate-200/70 rounded-full mt-2.5 overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-[#0D9488] to-teal-400 rounded-full transition-all duration-700"
                   style={{ width: `${stats.completion_rate || 0}%` }}
@@ -487,8 +588,8 @@ export default function AdminView({ activeTab }) {
                 <span className="inline-flex items-center gap-1 text-[#F59E0B]">
                   <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> Attention ({stats.need_attention_count || 0})
                 </span>
-                <span className="inline-flex items-center gap-1 text-red-600">
-                  <span className="w-2 h-2 rounded-full bg-red-600" /> At Risk ({stats.at_risk_count || 0})
+                <span className="inline-flex items-center gap-1 text-red-500">
+                  <span className="w-2 h-2 rounded-full bg-red-500" /> At Risk ({stats.at_risk_count || 0})
                 </span>
               </div>
             </div>
@@ -533,7 +634,7 @@ export default function AdminView({ activeTab }) {
             </div>
 
             <div className="grid lg:grid-cols-3 gap-4">
-              {/* CARD AI 1: TUGAS YANG DIFOKUSKAN */}
+              {/* CARD AI 1 */}
               <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-amber-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-300">
@@ -556,7 +657,7 @@ export default function AdminView({ activeTab }) {
                             {item.title}
                           </p>
                           <span
-                            className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold ${
+                            className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold ${
                               item.risk_label === 'At Risk'
                                 ? 'bg-red-500/30 text-red-200'
                                 : 'bg-amber-500/30 text-amber-200'
@@ -576,7 +677,7 @@ export default function AdminView({ activeTab }) {
                 )}
               </div>
 
-              {/* CARD AI 2: PESAN YANG HARUS DIBALAS */}
+              {/* CARD AI 2 */}
               <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-blue-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-300">
@@ -609,7 +710,7 @@ export default function AdminView({ activeTab }) {
                 )}
               </div>
 
-              {/* CARD AI 3: EVALUASI & REKOMENDASI PENINGKATAN KINERJA TUGAS */}
+              {/* CARD AI 3 */}
               <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-teal-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-teal-300">
@@ -636,7 +737,7 @@ export default function AdminView({ activeTab }) {
               </div>
             </div>
 
-            {/* Panel Riwayat Audit AI (Side Quest #8) */}
+            {/* Panel Riwayat Audit AI */}
             {showAiHistory && (
               <div className="bg-slate-950/65 border border-blue-400/25 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -812,11 +913,11 @@ export default function AdminView({ activeTab }) {
                   <thead>
                     <tr className="border-b border-blue-100 text-[11px] uppercase text-slate-500 bg-[#F4F8FD]">
                       <th className="py-3 px-3 rounded-tl-lg">Tugas & Kategori</th>
-                      <th className="py-3 px-2">Staf</th>
-                      <th className="py-3 px-2">Batas Tenggat</th>
-                      <th className="py-3 px-2">Status</th>
-                      <th className="py-3 px-2">Risiko AI</th>
-                      <th className="py-3 px-3 text-right rounded-tr-lg">Aksi</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Staf</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Batas Tenggat</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Status</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Risiko AI</th>
+                      <th className="py-3 px-3 text-right rounded-tr-lg whitespace-nowrap">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -826,9 +927,9 @@ export default function AdminView({ activeTab }) {
                       const totalItems = (task.checklist_items || []).length;
                       return (
                         <tr key={task.id} className="hover:bg-blue-50/60 transition-colors">
-                          <td className="py-3 px-3">
+                          <td className="py-3 px-3 min-w-[200px]">
                             <p className="font-semibold text-slate-900">{task.title}</p>
-                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-slate-500">
                               <span>{task.category_name || 'Operasional'}</span>
                               <span>•</span>
                               <span>
@@ -841,23 +942,29 @@ export default function AdminView({ activeTab }) {
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-2 text-slate-700 font-medium">{task.staff_name}</td>
-                          <td className="py-3 px-2 text-slate-600">{formatDateTime(task.due_at)}</td>
-                          <td className="py-3 px-2">
-                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${st.cls}`}>
+                          <td className="py-3 px-2 text-slate-700 font-medium whitespace-nowrap">
+                            {task.staff_name}
+                          </td>
+                          <td className="py-3 px-2 text-slate-600 whitespace-nowrap">
+                            {formatDateTime(task.due_at)}
+                          </td>
+                          <td className="py-3 px-2 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${st.cls}`}
+                            >
                               {st.text}
                             </span>
                           </td>
-                          <td className="py-3 px-2">
+                          <td className="py-3 px-2 whitespace-nowrap">
                             <span
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${getRiskBadge(
+                              className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${getRiskBadge(
                                 task.risk_label
                               )}`}
                             >
                               {task.risk_label}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-right">
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
@@ -886,71 +993,104 @@ export default function AdminView({ activeTab }) {
             )}
           </div>
 
-          {/* Kartu Pemantau Catatan Tugas Mandiri Staf (OB) */}
+          {/* Kartu Pemantau Catatan Tugas Mandiri Staf (OB) + Filter Frekuensi */}
           <div className={`${CARD_CLASS} p-5 space-y-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
                   <ListTodo className="w-4 h-4" />
                 </div>
                 <div>
                   <h2 className="font-bold text-base text-[#172554]">
-                    Catatan Tugas Mandiri Staf OB ({staffTodos.length})
+                    Catatan Tugas Mandiri Staf OB ({filteredStaffTodos.length})
                   </h2>
                   <p className="text-xs text-slate-500">
                     Pekerjaan tambahan inisiatif staf di luar jadwal checklist wajib.
                   </p>
                 </div>
               </div>
+
+              {/* Filter Siklus Frekuensi */}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'all', label: 'Semua' },
+                  { id: 'daily', label: 'Harian' },
+                  { id: 'weekly', label: 'Mingguan' },
+                  { id: 'monthly', label: 'Bulanan' },
+                ].map((freq) => (
+                  <button
+                    key={freq.id}
+                    type="button"
+                    onClick={() => setTodoFreqFilter(freq.id)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                      todoFreqFilter === freq.id
+                        ? 'bg-[#2563EB] text-white shadow-xs'
+                        : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
+                    }`}
+                  >
+                    {freq.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {staffTodos.length === 0 ? (
+            {filteredStaffTodos.length === 0 ? (
               <p className="text-xs text-slate-500 bg-[#F4F8FD] p-4 rounded-xl border border-blue-100">
-                Belum ada catatan tugas mandiri yang ditambahkan oleh staf OB.
+                Belum ada catatan tugas mandiri untuk kategori filter ini.
               </p>
             ) : (
               <div className="grid sm:grid-cols-2 gap-3">
-                {staffTodos.map((todo) => (
-                  <div
-                    key={todo.id}
-                    className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 transition-all ${
-                      todo.is_done
-                        ? 'bg-teal-50/50 border-teal-200'
-                        : 'bg-[#F4F8FD] border-blue-100'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      {todo.is_done ? (
-                        <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                      ) : (
-                        <Square className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                      )}
-                      <div className="min-w-0">
-                        <p
-                          className={`text-xs font-semibold ${
-                            todo.is_done ? 'line-through text-slate-500' : 'text-slate-900'
-                          }`}
-                        >
-                          {todo.title}
-                        </p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Oleh: <span className="font-medium text-slate-700">{todo.staff_name}</span> •{' '}
-                          {formatDateTime(todo.created_at)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                {filteredStaffTodos.map((todo) => {
+                  const freqBadge = getFrequencyBadge(todo.frequency || 'daily');
+                  return (
+                    <div
+                      key={todo.id}
+                      className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 transition-all ${
                         todo.is_done
-                          ? 'bg-teal-100 text-[#0D9488]'
-                          : 'bg-blue-100 text-[#2563EB]'
+                          ? 'bg-teal-50/40 border-teal-200'
+                          : 'bg-[#F4F8FD] border-blue-100'
                       }`}
                     >
-                      {todo.is_done ? 'Selesai' : 'Aktif'}
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {todo.is_done ? (
+                          <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
+                        ) : (
+                          <Square className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p
+                              className={`text-xs font-semibold ${
+                                todo.is_done ? 'line-through text-slate-500' : 'text-slate-900'
+                              }`}
+                            >
+                              {todo.title}
+                            </p>
+                            <span
+                              className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold ${freqBadge.cls}`}
+                            >
+                              {freqBadge.label}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Oleh: <span className="font-medium text-slate-700">{todo.staff_name}</span> •{' '}
+                            {formatDateTime(todo.created_at)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          todo.is_done
+                            ? 'bg-teal-100 text-[#0D9488]'
+                            : 'bg-blue-100 text-[#2563EB]'
+                        }`}
+                      >
+                        {todo.is_done ? 'Selesai' : 'Aktif'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1068,8 +1208,52 @@ export default function AdminView({ activeTab }) {
                       {tpl.title} ({tpl.estimated_duration_minutes} menit)
                     </option>
                   ))}
+                  <option value="other">Lainnya / Tugas Dadakan (Input Checklist Manual)</option>
                 </select>
               </div>
+
+              {/* Input Checklist Manual saat memilih Lainnya / Tugas Dadakan */}
+              {taskTemplate === 'other' && (
+                <div className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-200 space-y-2">
+                  <label className="block text-xs font-bold text-[#2563EB]">
+                    Langkah Checklist Tugas Dadakan / Lainnya:
+                  </label>
+                  {customTaskItems.map((step, idx) => (
+                    <div key={idx} className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder={`Langkah lapangan ${idx + 1} (misal: Bersihkan tumpahan minuman di area treadmill)`}
+                        value={step}
+                        onChange={(e) => {
+                          const copy = [...customTaskItems];
+                          copy[idx] = e.target.value;
+                          setCustomTaskItems(copy);
+                        }}
+                        className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white"
+                        required
+                      />
+                      {customTaskItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCustomTaskItems(customTaskItems.filter((_, i) => i !== idx))
+                          }
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setCustomTaskItems([...customTaskItems, ''])}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Tambah Langkah Tugas Dadakan
+                  </button>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Staf Bertugas (OB)</label>
@@ -1091,7 +1275,11 @@ export default function AdminView({ activeTab }) {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Penugasan</label>
                 <input
                   type="text"
-                  placeholder="Contoh: Cleaning Sore Area Kardio"
+                  placeholder={
+                    taskTemplate === 'other'
+                      ? 'Contoh: Tugas Dadakan Pembersihan Area Kaca Depan'
+                      : 'Contoh: Cleaning Sore Area Kardio'
+                  }
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
@@ -1244,7 +1432,7 @@ export default function AdminView({ activeTab }) {
                   <p className="text-3xl font-extrabold mt-2">
                     {dsInsights.by_category?.length || 2}
                   </p>
-                  <p className="text-[11px] text-blue-200 mt-1">Cleaning & Pengecekan Alat</p>
+                  <p className="text-[11px] text-blue-200 mt-1">Cleaning, Alat & Tugas Dadakan</p>
                 </div>
               </div>
 
@@ -1374,7 +1562,7 @@ export default function AdminView({ activeTab }) {
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-bold text-slate-800">{tItem.task_title}</span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-bold ${
                                 isHigh
                                   ? 'bg-amber-100 text-[#F59E0B]'
                                   : 'bg-blue-100 text-[#2563EB]'
@@ -1425,7 +1613,7 @@ export default function AdminView({ activeTab }) {
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-slate-800">{item.task_title}</span>
                         <span
-                          className={`font-semibold px-2.5 py-0.5 rounded-full ${
+                          className={`whitespace-nowrap font-semibold px-2.5 py-0.5 rounded-full ${
                             isOver ? 'bg-amber-100 text-[#F59E0B]' : 'bg-teal-100 text-[#0D9488]'
                           }`}
                         >
@@ -1536,7 +1724,7 @@ export default function AdminView({ activeTab }) {
                       </div>
 
                       <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        className={`whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                           isResolved
                             ? 'bg-teal-50 text-[#0D9488] border border-teal-200'
                             : 'bg-amber-50 text-[#F59E0B] border border-amber-200'
@@ -1650,7 +1838,7 @@ export default function AdminView({ activeTab }) {
                     {item.item_name}
                   </span>
                   <span
-                    className={`shrink-0 font-semibold ${
+                    className={`shrink-0 whitespace-nowrap font-semibold ${
                       item.is_checked ? 'text-[#0D9488]' : 'text-slate-400'
                     }`}
                   >

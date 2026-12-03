@@ -6,7 +6,6 @@ import {
   CheckSquare,
   Square,
   Camera,
-  AlertTriangle,
   Plus,
   Trash2,
   MessageSquare,
@@ -57,11 +56,15 @@ function formatElapsedTimer(totalSeconds) {
   return `${pad(mins)}:${pad(secs)}`;
 }
 
-export default function StaffView({ activeTab = 'tasks', user: userProp }) {
+export default function StaffView({ activeMenu, activeTab, user: userProp, darkMode = false }) {
+  const currentTab = activeMenu || activeTab || 'tasks';
+
   const currentUser = useMemo(() => {
     if (userProp?.name) return userProp;
     try {
-      return JSON.parse(localStorage.getItem('user') || '{}');
+      const saved =
+        localStorage.getItem('gymnasyum_user') || localStorage.getItem('user');
+      return saved ? JSON.parse(saved) : { name: 'Budi Santoso (OB)', role: 'staff' };
     } catch {
       return { name: 'Budi Santoso (OB)', role: 'staff' };
     }
@@ -78,15 +81,17 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
   const [photoDrafts, setPhotoDrafts] = useState({});
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
 
-  // State To-Do Mandiri
+  // State To-Do Mandiri (Harian, Mingguan, Bulanan)
   const [newTodoTitle, setNewTodoTitle] = useState('');
+  const [newTodoFreq, setNewTodoFreq] = useState('daily');
+  const [todoFreqFilter, setTodoFreqFilter] = useState('all');
   const [savingTodo, setSavingTodo] = useState(false);
 
   // State Laporan Kendala / Masukan
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [sendingFeedback, setSendingFeedback] = useState(false);
 
-  // Timer 1 detik untuk menghitung durasi kerja real-time
+  // Jam & Timer 1 detik real-time
   useEffect(() => {
     const interval = setInterval(() => {
       setNowTick(Date.now());
@@ -139,7 +144,6 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
         is_checked: nextChecked,
       });
 
-      // Otomatis ubah status ke Sedang Dikerjakan jika masih Belum Dikerjakan
       if (nextChecked && task.status === 'pending') {
         await api.patch(`/tasks/${task.id}/status`, { status: 'in_progress' });
         fetchStaffData();
@@ -206,7 +210,10 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
     if (!newTodoTitle.trim()) return;
     setSavingTodo(true);
     try {
-      await api.post('/todos', { title: newTodoTitle.trim() });
+      await api.post('/todos', {
+        title: newTodoTitle.trim(),
+        frequency: newTodoFreq,
+      });
       setNewTodoTitle('');
       fetchStaffData();
     } catch (err) {
@@ -263,11 +270,64 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
     }
   };
 
+  const filteredTodos = useMemo(() => {
+    if (todoFreqFilter === 'all') return todos;
+    return todos.filter((todo) => (todo.frequency || 'daily') === todoFreqFilter);
+  }, [todos, todoFreqFilter]);
+
   const getRiskBadge = (risk) => {
-    if (risk === 'On Track') return 'bg-teal-50 text-[#0D9488] border border-teal-200';
-    if (risk === 'Need Attention') return 'bg-amber-50 text-[#F59E0B] border border-amber-200';
-    return 'bg-red-50 text-red-700 border border-red-200';
+    if (risk === 'On Track') {
+      return darkMode
+        ? 'bg-teal-950/80 text-teal-300 border border-teal-700'
+        : 'bg-teal-50 text-[#0D9488] border border-teal-200';
+    }
+    if (risk === 'Need Attention') {
+      return darkMode
+        ? 'bg-amber-950/80 text-amber-300 border border-amber-700'
+        : 'bg-amber-50 text-[#D97706] border border-amber-200';
+    }
+    return darkMode
+      ? 'bg-red-950/80 text-red-300 border border-red-700'
+      : 'bg-red-50 text-red-700 border border-red-200';
   };
+
+  const getFrequencyBadge = (freq) => {
+    if (freq === 'weekly') {
+      return {
+        label: 'Mingguan',
+        cls: darkMode
+          ? 'bg-purple-950/80 text-purple-300 border border-purple-700'
+          : 'bg-purple-100 text-purple-700 border border-purple-200',
+      };
+    }
+    if (freq === 'monthly') {
+      return {
+        label: 'Bulanan',
+        cls: darkMode
+          ? 'bg-amber-950/80 text-amber-300 border border-amber-700'
+          : 'bg-amber-100 text-amber-800 border border-amber-200',
+      };
+    }
+    return {
+      label: 'Harian',
+      cls: darkMode
+        ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
+        : 'bg-blue-100 text-[#2563EB] border border-blue-200',
+    };
+  };
+
+  const nowDateObj = new Date(nowTick);
+  const formattedLiveClock = nowDateObj.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const formattedLiveDate = nowDateObj.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   const completedTasksCount = tasks.filter((t) => t.status === 'completed').length;
   const activeTasksCount = tasks.length - completedTasksCount;
@@ -289,94 +349,157 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
         </div>
       )}
 
-      {/* ==================== TAB 2: TO-DO LIST MANDIRI ==================== */}
-      {activeTab === 'todos' && (
+      {/* ==================== TAB 2: TO-DO LIST MANDIRI (HARIAN / MINGGUAN / BULANAN) ==================== */}
+      {currentTab === 'todos' && (
         <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5`}>
-          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
-            <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
-              <ListTodo className="w-5 h-5" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
+                <ListTodo className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-lg sm:text-xl font-bold text-[#172554]">
+                  Catatan Tugas Mandiri (To-Do List)
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Kelompokkan pekerjaan tambahan berdasarkan siklus harian, mingguan, atau bulanan.
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-lg sm:text-xl font-bold text-[#172554]">
-                Catatan Tugas Mandiri (To-Do List)
-              </h1>
-              <p className="text-xs text-slate-500">
-                Catat pekerjaan tambahan di luar jadwal checklist wajib harianmu.
-              </p>
+
+            {/* Jam Digital Real-Time */}
+            <div className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-[#F4F8FD] border border-blue-200 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#2563EB]" />
+              <span className="text-xs font-extrabold text-[#172554] tabular-nums">
+                {formattedLiveClock}
+              </span>
             </div>
           </div>
 
-          <form onSubmit={handleAddTodo} className="flex gap-2">
+          <form onSubmit={handleAddTodo} className="grid sm:grid-cols-12 gap-2.5">
             <input
               type="text"
-              placeholder="Contoh: Rapikan rak handuk bersih di ruang loker..."
+              placeholder="Contoh: Bersihkan kaca besar area kardio..."
               value={newTodoTitle}
               onChange={(e) => setNewTodoTitle(e.target.value)}
-              className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+              className="sm:col-span-7 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
               required
             />
+            <select
+              value={newTodoFreq}
+              onChange={(e) => setNewTodoFreq(e.target.value)}
+              className="sm:col-span-3 border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+            >
+              <option value="daily">Siklus: Harian</option>
+              <option value="weekly">Siklus: Mingguan</option>
+              <option value="monthly">Siklus: Bulanan</option>
+            </select>
             <button
               type="submit"
               disabled={savingTodo}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition"
+              className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition"
             >
               <Plus className="w-4 h-4" /> Tambah
             </button>
           </form>
 
-          {todos.length === 0 ? (
+          {/* Tombol Filter Frekuensi */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'all', label: `Semua (${todos.length})` },
+              {
+                id: 'daily',
+                label: `Harian (${todos.filter((t) => (t.frequency || 'daily') === 'daily').length})`,
+              },
+              {
+                id: 'weekly',
+                label: `Mingguan (${todos.filter((t) => t.frequency === 'weekly').length})`,
+              },
+              {
+                id: 'monthly',
+                label: `Bulanan (${todos.filter((t) => t.frequency === 'monthly').length})`,
+              },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setTodoFreqFilter(pill.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                  todoFreqFilter === pill.id
+                    ? 'bg-[#172554] text-white shadow-xs'
+                    : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredTodos.length === 0 ? (
             <p className="text-xs text-slate-500 text-center py-8 bg-[#F4F8FD] rounded-xl border border-blue-100">
-              Belum ada catatan mandiri. Tambahkan catatan pertamamu di atas.
+              Belum ada catatan mandiri pada kategori siklus ini.
             </p>
           ) : (
             <div className="space-y-2.5">
-              {todos.map((todo) => (
-                <div
-                  key={todo.id}
-                  className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 transition ${
-                    todo.is_done
-                      ? 'bg-teal-50/50 border-teal-200'
-                      : 'bg-[#F4F8FD] border-blue-100'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTodo(todo)}
-                    className="flex items-center gap-3 text-left flex-1"
+              {filteredTodos.map((todo) => {
+                const freqBadge = getFrequencyBadge(todo.frequency || 'daily');
+                return (
+                  <div
+                    key={todo.id}
+                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 transition ${
+                      todo.is_done
+                        ? 'bg-teal-50/40 border-teal-200'
+                        : 'bg-[#F4F8FD] border-blue-100'
+                    }`}
                   >
-                    {todo.is_done ? (
-                      <CheckSquare className="w-5 h-5 text-[#0D9488] shrink-0" />
-                    ) : (
-                      <Square className="w-5 h-5 text-[#2563EB] shrink-0" />
-                    )}
-                    <div>
-                      <p
-                        className={`text-xs sm:text-sm font-semibold ${
-                          todo.is_done ? 'line-through text-slate-400' : 'text-slate-900'
-                        }`}
-                      >
-                        {todo.title}
-                      </p>
-                      <p className="text-[11px] text-slate-400">{formatDateTime(todo.created_at)}</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteTodo(todo.id)}
-                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                    title="Hapus catatan"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTodo(todo)}
+                      className="flex items-center gap-3 text-left flex-1 min-w-0"
+                    >
+                      {todo.is_done ? (
+                        <CheckSquare className="w-5 h-5 text-[#0D9488] shrink-0" />
+                      ) : (
+                        <Square className="w-5 h-5 text-[#2563EB] shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p
+                            className={`text-xs sm:text-sm font-semibold ${
+                              todo.is_done ? 'line-through text-slate-400' : 'text-slate-900'
+                            }`}
+                          >
+                            {todo.title}
+                          </p>
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold ${freqBadge.cls}`}
+                          >
+                            {freqBadge.label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {formatDateTime(todo.created_at)}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTodo(todo.id)}
+                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0"
+                      title="Hapus catatan"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       )}
 
       {/* ==================== TAB 3: KOTAK MASUKAN & BALASAN ADMIN ==================== */}
-      {activeTab === 'feedbacks' && (
+      {(currentTab === 'feedback' || currentTab === 'feedbacks') && (
         <div className="space-y-6">
           <form onSubmit={handleSendFeedback} className={`${CARD_CLASS} p-5 sm:p-6 space-y-4`}>
             <div className="flex items-center gap-2.5">
@@ -435,7 +558,7 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-slate-500">{formatDateTime(fb.created_at)}</span>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          className={`whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                             isResolved
                               ? 'bg-teal-100 text-[#0D9488]'
                               : 'bg-amber-100 text-[#F59E0B]'
@@ -463,10 +586,10 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
       )}
 
       {/* ==================== TAB 1 (DEFAULT): DAFTAR TUGAS & CHECKLIST REAL-TIME ==================== */}
-      {activeTab !== 'todos' && activeTab !== 'feedbacks' && (
+      {currentTab === 'tasks' && (
         <div className="space-y-5">
-          {/* Header Ringkas Staf */}
-          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+          {/* Header Ringkas Staf + Jam Digital Real-Time */}
+          <div className={`${CARD_CLASS} p-5 flex flex-col md:flex-row md:items-center justify-between gap-3`}>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
                 Daftar Tugas Harian — {currentUser.name || 'Staf OB'}
@@ -475,12 +598,25 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                 {activeTasksCount} tugas aktif • {completedTasksCount} tugas selesai
               </p>
             </div>
-            <button
-              onClick={fetchStaffData}
-              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Tugas
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="px-3.5 py-2 rounded-xl bg-[#F4F8FD] border border-blue-200 flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-[#2563EB] shrink-0" />
+                <div className="leading-tight">
+                  <p className="text-xs sm:text-sm font-extrabold text-[#172554] tabular-nums">
+                    {formattedLiveClock}
+                  </p>
+                  <p className="text-[10px] text-slate-500">{formattedLiveDate}</p>
+                </div>
+              </div>
+
+              <button
+                onClick={fetchStaffData}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Tugas
+              </button>
+            </div>
           </div>
 
           {tasks.length === 0 ? (
@@ -496,7 +632,6 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                 const progressPct =
                   totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
 
-                // Hitung target durasi (menit) dan timer berjalan real-time
                 const scheduledMs = new Date(task.scheduled_start).getTime();
                 const dueMs = new Date(task.due_at).getTime();
                 const fallbackTargetMin = Math.max(Math.round((dueMs - scheduledMs) / 60000), 15);
@@ -536,13 +671,12 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                     }`}
                   >
                     <div className="space-y-3.5">
-                      {/* Baris Kategori & Status Risiko AI */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#2563EB] border border-blue-200">
+                        <span className="whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#2563EB] border border-blue-200">
                           {task.category_name || 'Operasional'}
                         </span>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getRiskBadge(
+                          className={`whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getRiskBadge(
                             task.risk_label
                           )}`}
                         >
@@ -550,14 +684,14 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                         </span>
                       </div>
 
-                      {/* Judul & Tenggat */}
                       <div>
                         <h2 className="text-base sm:text-lg font-bold text-[#172554]">
                           {task.title}
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          Batas Tenggat: <strong className="text-slate-700">{formatDateTime(task.due_at)}</strong>
+                          Batas Tenggat:{' '}
+                          <strong className="text-slate-700">{formatDateTime(task.due_at)}</strong>
                         </p>
                       </div>
 
@@ -565,12 +699,12 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                       <div
                         className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${
                           task.status === 'completed'
-                            ? 'bg-teal-50/70 border-teal-200 text-[#0D9488]'
+                            ? 'bg-teal-50/60 border-teal-200 text-[#0D9488]'
                             : task.status === 'in_progress'
                             ? isOverTarget
                               ? 'bg-red-50 border-red-200 text-red-700'
                               : isNearTarget
-                              ? 'bg-amber-50 border-amber-200 text-[#F59E0B]'
+                              ? 'bg-amber-50 border-amber-200 text-[#D97706]'
                               : 'bg-blue-50 border-blue-200 text-[#2563EB]'
                             : 'bg-[#F8FAFC] border-slate-200 text-slate-600'
                         }`}
@@ -578,7 +712,7 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                         <div className="flex items-center gap-2">
                           <Timer className="w-4 h-4 shrink-0" />
                           <div>
-                            <p className="font-bold">
+                            <p className="font-bold tabular-nums">
                               {task.status === 'in_progress'
                                 ? `Timer Berjalan: ${formatElapsedTimer(elapsedSeconds)}`
                                 : task.status === 'completed'
@@ -593,11 +727,11 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
 
                         {task.status === 'in_progress' && (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               isOverTarget
                                 ? 'bg-red-100 text-red-700'
                                 : isNearTarget
-                                ? 'bg-amber-100 text-[#F59E0B]'
+                                ? 'bg-amber-100 text-[#D97706]'
                                 : 'bg-blue-100 text-[#2563EB]'
                             }`}
                           >
@@ -618,7 +752,7 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                           </span>
                           <span className="font-extrabold text-[#2563EB]">{progressPct}%</span>
                         </div>
-                        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="w-full h-2.5 bg-slate-200/70 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${
                               progressPct === 100
@@ -640,7 +774,7 @@ export default function StaffView({ activeTab = 'tasks', user: userProp }) {
                             onClick={() => handleToggleChecklistItem(task, item)}
                             className={`w-full p-2.5 rounded-xl border text-left text-xs flex items-start gap-2.5 transition ${
                               item.is_checked
-                                ? 'bg-teal-50/60 border-teal-200 text-slate-500'
+                                ? 'bg-teal-50/50 border-teal-200 text-slate-500'
                                 : 'bg-[#F8FAFC] border-slate-200 hover:border-[#2563EB] text-slate-800'
                             }`}
                           >

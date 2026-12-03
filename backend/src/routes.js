@@ -7,7 +7,6 @@ const { authenticateToken, authorizeAdmin, validateBody } = require('./middlewar
 const {
   loginSchema,
   createTemplateSchema,
-  createTaskSchema,
   updateStatusSchema,
 } = require('./validators');
 
@@ -15,8 +14,8 @@ const router = express.Router();
 const AI_URL = process.env.AI_API_URL || process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
 const JWT_SECRET = process.env.JWT_SECRET || 'gymnasyum_secret_key_2026';
 
-// Otomatis pastikan akun demo Admin & Staf tersedia di database
-async function ensureDemoUsers() {
+// Otomatis pastikan akun demo, kategori "Lainnya / Tugas Dadakan", dan kolom frekuensi To-Do tersedia
+async function ensureDemoUsersAndDefaults() {
   try {
     const hashedPassword = await bcrypt.hash('secret', 10);
 
@@ -47,12 +46,43 @@ async function ensureDemoUsers() {
     if (staffId) {
       await pool.query('UPDATE tasks SET assigned_to = $1 WHERE assigned_to IS NULL', [staffId]);
     }
+
+    // Pastikan kategori "Lainnya / Tugas Dadakan" tersedia
+    const otherCatName = 'Lainnya / Tugas Dadakan';
+    let otherCatRes = await pool.query(
+      'SELECT id FROM job_categories WHERE LOWER(name) = LOWER($1)',
+      [otherCatName]
+    );
+    if (otherCatRes.rowCount === 0) {
+      otherCatRes = await pool.query(
+        'INSERT INTO job_categories (name) VALUES ($1) RETURNING id',
+        [otherCatName]
+      );
+    }
+
+    // Pastikan template dasar untuk tugas dadakan tersedia
+    const otherCatId = otherCatRes.rows[0].id;
+    const adhocTplRes = await pool.query(
+      'SELECT id FROM checklist_templates WHERE category_id = $1 AND LOWER(title) = LOWER($2)',
+      [otherCatId, 'Tugas Dadakan / Lainnya']
+    );
+    if (adhocTplRes.rowCount === 0) {
+      await pool.query(
+        'INSERT INTO checklist_templates (category_id, title, estimated_duration_minutes) VALUES ($1, $2, $3)',
+        [otherCatId, 'Tugas Dadakan / Lainnya', 30]
+      );
+    }
+
+    // Pastikan kolom frequency (daily, weekly, monthly) tersedia di staff_todos
+    await pool.query(
+      "ALTER TABLE staff_todos ADD COLUMN IF NOT EXISTS frequency VARCHAR(20) DEFAULT 'daily'"
+    );
   } catch (err) {
-    console.error('Info sinkronisasi akun demo:', err.message);
+    console.error('Info sinkronisasi data default:', err.message);
   }
 }
 
-ensureDemoUsers();
+ensureDemoUsersAndDefaults();
 
 // Helper: Klasifikasi risiko ke layanan Python AI (dengan fallback lokal otomatis)
 async function classifyTaskRisk(task, checkedCount, totalItems) {
@@ -208,6 +238,7 @@ router.get('/meta', authenticateToken, async (req, res) => {
         FROM checklist_templates t
         LEFT JOIN job_categories c ON t.category_id = c.id
         LEFT JOIN checklist_template_items i ON t.id = i.template_id
+        WHERE LOWER(t.title) != LOWER('Tugas Dadakan / Lainnya')
         GROUP BY t.id, c.name
         ORDER BY t.id DESC
       `),
@@ -256,30 +287,72 @@ router.post('/templates', authenticateToken, authorizeAdmin, validateBody(create
   }
 });
 
-// 4. ADMIN: JADWALKAN TUGAS KE STAF (Salin butir checklist otomatis)
-router.post('/tasks', authenticateToken, authorizeAdmin, validateBody(createTaskSchema), async (req, res) => {
+// 4. ADMIN: JADWALKAN TUGAS KE STAF (Mendukung Template Terdaftar & Tugas Dadakan / Lainnya)
+router.post('/tasks', authenticateToken, authorizeAdmin, async (req, res) => {
   const client = await pool.connect();
   try {
+    const { template_id, assigned_to, title, scheduled_start, due_at, custom_items } = req.body;
+
+    if (!assigned_to || !title || !title.trim() || !scheduled_start || !due_at) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Staf, judul tugas, waktu mulai, dan batas tenggat wajib diisi.',
+      });
+    }
+
+    if (new Date(due_at) <= new Date(scheduled_start)) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Batas tenggat harus lebih akhir dari waktu mulai.',
+      });
+    }
+
     await client.query('BEGIN');
-    const { template_id, assigned_to, title, scheduled_start, due_at } = req.body;
+
+    let resolvedTemplateId = template_id && template_id !== 'other' ? Number(template_id) : null;
+    const cleanedCustomItems = Array.isArray(custom_items)
+      ? custom_items.map((item) => String(item || '').trim()).filter(Boolean)
+      : [];
+
+    // Jika memilih "Lainnya / Tugas Dadakan", kaitkan ke template kategori Lainnya
+    if (!resolvedTemplateId) {
+      const adhocTpl = await client.query(
+        "SELECT id FROM checklist_templates WHERE LOWER(title) = LOWER('Tugas Dadakan / Lainnya') LIMIT 1"
+      );
+      if (adhocTpl.rowCount > 0) {
+        resolvedTemplateId = adhocTpl.rows[0].id;
+      } else {
+        const anyTpl = await client.query('SELECT id FROM checklist_templates ORDER BY id ASC LIMIT 1');
+        resolvedTemplateId = anyTpl.rows[0]?.id || null;
+      }
+    }
 
     const taskRes = await client.query(
       `INSERT INTO tasks (template_id, assigned_to, assigned_by, title, scheduled_start, due_at)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [template_id, assigned_to, req.user.id, title, scheduled_start, due_at]
+      [resolvedTemplateId, Number(assigned_to), req.user.id, title.trim(), scheduled_start, due_at]
     );
     const newTask = taskRes.rows[0];
 
-    const tplItems = await client.query(
-      'SELECT step_order, item_name FROM checklist_template_items WHERE template_id = $1 ORDER BY step_order ASC',
-      [template_id]
-    );
-
-    for (const item of tplItems.rows) {
-      await client.query(
-        'INSERT INTO task_checklist_items (task_id, step_order, item_name) VALUES ($1, $2, $3)',
-        [newTask.id, item.step_order, item.item_name]
+    if (cleanedCustomItems.length > 0) {
+      for (let idx = 0; idx < cleanedCustomItems.length; idx++) {
+        await client.query(
+          'INSERT INTO task_checklist_items (task_id, step_order, item_name) VALUES ($1, $2, $3)',
+          [newTask.id, idx + 1, cleanedCustomItems[idx]]
+        );
+      }
+    } else if (resolvedTemplateId) {
+      const tplItems = await client.query(
+        'SELECT step_order, item_name FROM checklist_template_items WHERE template_id = $1 ORDER BY step_order ASC',
+        [resolvedTemplateId]
       );
+
+      for (const item of tplItems.rows) {
+        await client.query(
+          'INSERT INTO task_checklist_items (task_id, step_order, item_name) VALUES ($1, $2, $3)',
+          [newTask.id, item.step_order, item.item_name]
+        );
+      }
     }
 
     await client.query('COMMIT');
@@ -526,12 +599,12 @@ router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (r
   }
 });
 
-// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI DI LUAR TUGAS WAJIB
+// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI (HARIAN, MINGGUAN, BULANAN)
 router.get('/todos', authenticateToken, async (req, res) => {
   try {
     if (req.user.role === 'admin') {
       const result = await pool.query(`
-        SELECT st.*, u.name AS staff_name, u.email AS staff_email
+        SELECT st.*, COALESCE(st.frequency, 'daily') AS frequency, u.name AS staff_name, u.email AS staff_email
         FROM staff_todos st
         JOIN users u ON st.user_id = u.id
         ORDER BY st.is_done ASC, st.created_at DESC
@@ -540,7 +613,7 @@ router.get('/todos', authenticateToken, async (req, res) => {
     }
 
     const result = await pool.query(
-      'SELECT * FROM staff_todos WHERE user_id = $1 ORDER BY is_done ASC, created_at DESC',
+      "SELECT *, COALESCE(frequency, 'daily') AS frequency FROM staff_todos WHERE user_id = $1 ORDER BY is_done ASC, created_at DESC",
       [req.user.id]
     );
     res.json({ status: 'success', data: result.rows });
@@ -552,13 +625,16 @@ router.get('/todos', authenticateToken, async (req, res) => {
 router.post('/todos', authenticateToken, async (req, res) => {
   try {
     const title = (req.body.title || '').trim();
+    const rawFreq = String(req.body.frequency || 'daily').toLowerCase();
+    const frequency = ['daily', 'weekly', 'monthly'].includes(rawFreq) ? rawFreq : 'daily';
+
     if (!title) {
       return res.status(400).json({ status: 'fail', message: 'Judul catatan wajib diisi.' });
     }
 
     const result = await pool.query(
-      'INSERT INTO staff_todos (user_id, title, is_done) VALUES ($1, $2, false) RETURNING *',
-      [req.user.id, title]
+      'INSERT INTO staff_todos (user_id, title, frequency, is_done) VALUES ($1, $2, $3, false) RETURNING *',
+      [req.user.id, title, frequency]
     );
     res.status(201).json({ status: 'success', data: result.rows[0] });
   } catch (err) {
