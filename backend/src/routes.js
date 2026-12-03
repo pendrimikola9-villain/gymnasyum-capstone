@@ -87,7 +87,9 @@ async function classifyTaskRisk(task, checkedCount, totalItems) {
 function buildAiCards(tasks, feedbacks) {
   const completedCount = tasks.filter((t) => t.status === 'completed').length;
   const attentionTasks = tasks.filter(
-    (t) => t.risk_label === 'At Risk' || t.risk_label === 'Need Attention'
+    (t) =>
+      t.status !== 'completed' &&
+      (t.risk_label === 'At Risk' || t.risk_label === 'Need Attention')
   );
   const pendingFeedbacks = feedbacks.filter((fb) => (fb.status || 'pending') !== 'resolved');
 
@@ -110,7 +112,7 @@ function buildAiCards(tasks, feedbacks) {
   const evaluation =
     attentionTasks.length > 0
       ? [
-          `Dari ${tasks.length} tugas terdaftar, ${completedCount} selesai dan ${attentionTasks.length} tugas memerlukan prioritas penanganan.`,
+          `Dari ${tasks.length} tugas terdaftar, ${completedCount} selesai dan ${attentionTasks.length} tugas aktif memerlukan prioritas penanganan.`,
           'Evaluasi durasi: tinjau ulang estimasi menit atau majukan jadwal mulai 15–30 menit pada pekerjaan dengan tingkat keterlambatan tinggi.',
           'Kesiapan logistik: pastikan stok cairan sanitasi dan peralatan tersedia sebelum shift dimulai agar waktu pengerjaan lebih efisien.',
         ]
@@ -502,7 +504,9 @@ router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (r
       // Gunakan fallback cards yang sudah tersusun otomatis di atas
     }
 
-    const priorityTasks = tasks.filter((t) => t.risk_label !== 'On Track');
+    const priorityTasks = tasks.filter(
+      (t) => t.status !== 'completed' && t.risk_label !== 'On Track'
+    );
     const storedJson = { priority_tasks: priorityTasks, cards };
 
     const insertRes = await pool.query(

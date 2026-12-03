@@ -122,7 +122,10 @@ def generate_summary(payload: SummaryRequest):
     feedbacks = payload.feedbacks or []
 
     completed_count = sum(1 for t in tasks if t.status == "completed")
-    attention_tasks = [t for t in tasks if t.risk_label in ("At Risk", "Need Attention")]
+    attention_tasks = [
+        t for t in tasks
+        if t.status != "completed" and t.risk_label in ("At Risk", "Need Attention")
+    ]
     pending_feedbacks = [fb for fb in feedbacks if (fb.status or "pending") != "resolved"]
 
     focus_list = [
