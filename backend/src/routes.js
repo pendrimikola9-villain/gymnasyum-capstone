@@ -14,7 +14,7 @@ const router = express.Router();
 const AI_URL = process.env.AI_API_URL || process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
 const JWT_SECRET = process.env.JWT_SECRET || 'gymnasyum_secret_key_2026';
 
-// Otomatis pastikan akun demo, kategori "Lainnya / Tugas Dadakan", dan kolom frekuensi To-Do tersedia
+// Otomatis pastikan akun demo, kategori Lainnya, kolom frekuensi To-Do, dan kolom siklus Tugas tersedia
 async function ensureDemoUsersAndDefaults() {
   try {
     const hashedPassword = await bcrypt.hash('secret', 10);
@@ -47,7 +47,6 @@ async function ensureDemoUsersAndDefaults() {
       await pool.query('UPDATE tasks SET assigned_to = $1 WHERE assigned_to IS NULL', [staffId]);
     }
 
-    // Pastikan kategori "Lainnya / Tugas Dadakan" tersedia
     const otherCatName = 'Lainnya / Tugas Dadakan';
     let otherCatRes = await pool.query(
       'SELECT id FROM job_categories WHERE LOWER(name) = LOWER($1)',
@@ -60,7 +59,6 @@ async function ensureDemoUsersAndDefaults() {
       );
     }
 
-    // Pastikan template dasar untuk tugas dadakan tersedia
     const otherCatId = otherCatRes.rows[0].id;
     const adhocTplRes = await pool.query(
       'SELECT id FROM checklist_templates WHERE category_id = $1 AND LOWER(title) = LOWER($2)',
@@ -73,9 +71,12 @@ async function ensureDemoUsersAndDefaults() {
       );
     }
 
-    // Pastikan kolom frequency (daily, weekly, monthly) tersedia di staff_todos
     await pool.query(
       "ALTER TABLE staff_todos ADD COLUMN IF NOT EXISTS frequency VARCHAR(20) DEFAULT 'daily'"
+    );
+
+    await pool.query(
+      "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence VARCHAR(20) DEFAULT 'once'"
     );
   } catch (err) {
     console.error('Info sinkronisasi data default:', err.message);
@@ -83,6 +84,32 @@ async function ensureDemoUsersAndDefaults() {
 }
 
 ensureDemoUsersAndDefaults();
+
+// Helper: Hitung tanggal siklus berikutnya untuk tugas rutin (Harian / Mingguan / Bulanan)
+function getNextCycleDates(scheduledStart, dueAt, recurrence) {
+  const start = new Date(scheduledStart);
+  const due = new Date(dueAt);
+  const nextStart = new Date(start);
+  const nextDue = new Date(due);
+
+  if (recurrence === 'daily') {
+    nextStart.setDate(nextStart.getDate() + 1);
+    nextDue.setDate(nextDue.getDate() + 1);
+  } else if (recurrence === 'weekly') {
+    nextStart.setDate(nextStart.getDate() + 7);
+    nextDue.setDate(nextDue.getDate() + 7);
+  } else if (recurrence === 'monthly') {
+    nextStart.setMonth(nextStart.getMonth() + 1);
+    nextDue.setMonth(nextDue.getMonth() + 1);
+  } else {
+    return null;
+  }
+
+  return {
+    scheduled_start: nextStart.toISOString(),
+    due_at: nextDue.toISOString(),
+  };
+}
 
 // Helper: Klasifikasi risiko ke layanan Python AI (dengan fallback lokal otomatis)
 async function classifyTaskRisk(task, checkedCount, totalItems) {
@@ -105,7 +132,7 @@ async function classifyTaskRisk(task, checkedCount, totalItems) {
       { timeout: 2500 }
     );
     return response.data.risk_label;
-  } catch (err) {
+  } catch {
     if (task.status === 'completed') return now <= due ? 'On Track' : 'At Risk';
     if (now > due) return 'At Risk';
     if (elapsedMinutes / totalDuration > 0.7 && progressRatio < 0.5) return 'Need Attention';
@@ -257,7 +284,119 @@ router.get('/meta', authenticateToken, async (req, res) => {
   }
 });
 
-// 3. ADMIN: BUAT TEMPLATE CHECKLIST DINAMIS
+// 2B. ADMIN: TAMBAH & HAPUS KATEGORI PEKERJAAN
+router.post('/categories', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const name = (req.body.name || '').trim();
+    if (!name) {
+      return res.status(400).json({ status: 'fail', message: 'Nama kategori wajib diisi.' });
+    }
+
+    const exists = await pool.query(
+      'SELECT id FROM job_categories WHERE LOWER(name) = LOWER($1)',
+      [name]
+    );
+    if (exists.rowCount > 0) {
+      return res.status(409).json({ status: 'fail', message: 'Nama kategori sudah tersedia.' });
+    }
+
+    const inserted = await pool.query(
+      'INSERT INTO job_categories (name) VALUES ($1) RETURNING *',
+      [name]
+    );
+    res.status(201).json({ status: 'success', data: inserted.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.delete('/categories/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const catCheck = await pool.query('SELECT * FROM job_categories WHERE id = $1', [id]);
+    if (catCheck.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Kategori tidak ditemukan.' });
+    }
+
+    if (catCheck.rows[0].name.toLowerCase() === 'lainnya / tugas dadakan') {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Kategori bawaan sistem tidak dapat dihapus.',
+      });
+    }
+
+    const usedCheck = await pool.query(
+      'SELECT id FROM checklist_templates WHERE category_id = $1 LIMIT 1',
+      [id]
+    );
+    if (usedCheck.rowCount > 0) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Kategori masih digunakan oleh template checklist. Hapus atau pindahkan templatenya terlebih dahulu.',
+      });
+    }
+
+    await pool.query('DELETE FROM job_categories WHERE id = $1', [id]);
+    res.json({ status: 'success', message: 'Kategori berhasil dihapus.' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// 2C. ADMIN: TAMBAH & HAPUS DATA STAF OB
+router.post('/staffs', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const name = (req.body.name || '').trim();
+    const email = (req.body.email || '').trim().toLowerCase();
+    const password = (req.body.password || 'secret').trim();
+
+    if (!name || !email) {
+      return res.status(400).json({ status: 'fail', message: 'Nama dan email staf wajib diisi.' });
+    }
+    if (password.length < 4) {
+      return res.status(400).json({ status: 'fail', message: 'Kata sandi minimal 4 karakter.' });
+    }
+
+    const exists = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
+    if (exists.rowCount > 0) {
+      return res.status(409).json({ status: 'fail', message: 'Email staf sudah terdaftar.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const created = await pool.query(
+      "INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, 'staff') RETURNING id, name, email, role",
+      [name, email, passwordHash]
+    );
+    res.status(201).json({ status: 'success', data: created.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.delete('/staffs/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const taskCheck = await pool.query('SELECT id FROM tasks WHERE assigned_to = $1 LIMIT 1', [id]);
+    if (taskCheck.rowCount > 0) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Akun staf memiliki riwayat tugas terdaftar sehingga tidak dapat dihapus.',
+      });
+    }
+
+    await pool.query('DELETE FROM staff_todos WHERE user_id = $1', [id]);
+    const deleted = await pool.query("DELETE FROM users WHERE id = $1 AND role = 'staff'", [id]);
+    if (deleted.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Data staf tidak ditemukan.' });
+    }
+
+    res.json({ status: 'success', message: 'Data staf berhasil dihapus.' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// 3. ADMIN: BUAT, UBAH (EDIT), & HAPUS TEMPLATE CHECKLIST DINAMIS
 router.post('/templates', authenticateToken, authorizeAdmin, validateBody(createTemplateSchema), async (req, res) => {
   const client = await pool.connect();
   try {
@@ -287,11 +426,86 @@ router.post('/templates', authenticateToken, authorizeAdmin, validateBody(create
   }
 });
 
-// 4. ADMIN: JADWALKAN TUGAS KE STAF (Mendukung Template Terdaftar & Tugas Dadakan / Lainnya)
+router.put('/templates/:id', authenticateToken, authorizeAdmin, validateBody(createTemplateSchema), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { id } = req.params;
+    const { category_id, title, estimated_duration_minutes, items } = req.body;
+
+    await client.query('BEGIN');
+    const updated = await client.query(
+      `UPDATE checklist_templates
+       SET category_id = $1, title = $2, estimated_duration_minutes = $3
+       WHERE id = $4 RETURNING *`,
+      [category_id, title, estimated_duration_minutes, id]
+    );
+
+    if (updated.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ status: 'fail', message: 'Template checklist tidak ditemukan.' });
+    }
+
+    await client.query('DELETE FROM checklist_template_items WHERE template_id = $1', [id]);
+    for (let idx = 0; idx < items.length; idx++) {
+      await client.query(
+        'INSERT INTO checklist_template_items (template_id, step_order, item_name) VALUES ($1, $2, $3)',
+        [id, idx + 1, items[idx]]
+      );
+    }
+
+    await client.query('COMMIT');
+    res.json({ status: 'success', data: updated.rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ status: 'error', message: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.delete('/templates/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { id } = req.params;
+    await client.query('BEGIN');
+
+    const check = await client.query('SELECT title FROM checklist_templates WHERE id = $1', [id]);
+    if (check.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ status: 'fail', message: 'Template checklist tidak ditemukan.' });
+    }
+
+    if (check.rows[0].title.toLowerCase() === 'tugas dadakan / lainnya') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Template bawaan sistem tidak dapat dihapus.',
+      });
+    }
+
+    // Lepaskan referensi pada riwayat tugas lama agar riwayat tetap tersimpan aman
+    await client.query('UPDATE tasks SET template_id = NULL WHERE template_id = $1', [id]);
+    await client.query('DELETE FROM checklist_template_items WHERE template_id = $1', [id]);
+    await client.query('DELETE FROM checklist_templates WHERE id = $1', [id]);
+
+    await client.query('COMMIT');
+    res.json({ status: 'success', message: 'Template checklist berhasil dihapus.' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ status: 'error', message: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// 4. ADMIN: JADWALKAN TUGAS KE STAF
 router.post('/tasks', authenticateToken, authorizeAdmin, async (req, res) => {
   const client = await pool.connect();
   try {
-    const { template_id, assigned_to, title, scheduled_start, due_at, custom_items } = req.body;
+    const { template_id, assigned_to, title, scheduled_start, due_at, custom_items, recurrence } = req.body;
+    const validRecurrence = ['once', 'daily', 'weekly', 'monthly'].includes(String(recurrence))
+      ? String(recurrence)
+      : 'once';
 
     if (!assigned_to || !title || !title.trim() || !scheduled_start || !due_at) {
       return res.status(400).json({
@@ -314,7 +528,6 @@ router.post('/tasks', authenticateToken, authorizeAdmin, async (req, res) => {
       ? custom_items.map((item) => String(item || '').trim()).filter(Boolean)
       : [];
 
-    // Jika memilih "Lainnya / Tugas Dadakan", kaitkan ke template kategori Lainnya
     if (!resolvedTemplateId) {
       const adhocTpl = await client.query(
         "SELECT id FROM checklist_templates WHERE LOWER(title) = LOWER('Tugas Dadakan / Lainnya') LIMIT 1"
@@ -328,9 +541,9 @@ router.post('/tasks', authenticateToken, authorizeAdmin, async (req, res) => {
     }
 
     const taskRes = await client.query(
-      `INSERT INTO tasks (template_id, assigned_to, assigned_by, title, scheduled_start, due_at)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [resolvedTemplateId, Number(assigned_to), req.user.id, title.trim(), scheduled_start, due_at]
+      `INSERT INTO tasks (template_id, assigned_to, assigned_by, title, scheduled_start, due_at, recurrence)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [resolvedTemplateId, Number(assigned_to), req.user.id, title.trim(), scheduled_start, due_at, validRecurrence]
     );
     const newTask = taskRes.rows[0];
 
@@ -365,12 +578,12 @@ router.post('/tasks', authenticateToken, authorizeAdmin, async (req, res) => {
   }
 });
 
-// 5. ADMIN & STAF: AMBIL DAFTAR TUGAS BESERTA BUTIR CHECKLIST
+// 5. ADMIN & STAF: AMBIL DAFTAR TUGAS BESERTA BUTIR CHECKLIST & SIKLUS
 router.get('/tasks', authenticateToken, async (req, res) => {
   try {
     const isStaff = req.user.role === 'staff';
     const query = `
-      SELECT t.*, u.name AS staff_name, c.name AS category_name,
+      SELECT t.*, COALESCE(t.recurrence, 'once') AS recurrence, u.name AS staff_name, c.name AS category_name,
              tpl.estimated_duration_minutes,
       COALESCE(json_agg(
         json_build_object(
@@ -424,7 +637,7 @@ router.patch('/tasks/:taskId/checklist/:itemId', authenticateToken, async (req, 
   }
 });
 
-// 7. STAF: PERBARUI STATUS TUGAS, SIMPAN FOTO BUKTI & HITUNG RISIKO AI
+// 7. STAF: PERBARUI STATUS TUGAS, SIMPAN FOTO BUKTI, HITUNG RISIKO AI & AUTO-JADWAL SIKLUS BERIKUTNYA
 router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSchema), async (req, res) => {
   try {
     const { id } = req.params;
@@ -437,7 +650,10 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
     }
 
     const existingTask = taskCheck.rows[0];
-    const itemsRes = await pool.query('SELECT is_checked FROM task_checklist_items WHERE task_id = $1', [id]);
+    const itemsRes = await pool.query(
+      'SELECT step_order, item_name, is_checked FROM task_checklist_items WHERE task_id = $1 ORDER BY step_order ASC',
+      [id]
+    );
     const totalItems = itemsRes.rowCount;
     const checkedCount = itemsRes.rows.filter((r) => r.is_checked).length;
 
@@ -471,7 +687,56 @@ router.patch('/tasks/:id/status', authenticateToken, validateBody(updateStatusSc
       params
     );
 
-    res.json({ status: 'success', data: result.rows[0] });
+    let autoCreatedNext = false;
+    const recurrence = existingTask.recurrence || 'once';
+    if (
+      status === 'completed' &&
+      existingTask.status !== 'completed' &&
+      ['daily', 'weekly', 'monthly'].includes(recurrence)
+    ) {
+      const nextDates = getNextCycleDates(
+        existingTask.scheduled_start,
+        existingTask.due_at,
+        recurrence
+      );
+
+      if (nextDates) {
+        const duplicateCheck = await pool.query(
+          `SELECT id FROM tasks
+           WHERE assigned_to = $1 AND title = $2 AND scheduled_start = $3`,
+          [existingTask.assigned_to, existingTask.title, nextDates.scheduled_start]
+        );
+
+        if (duplicateCheck.rowCount === 0) {
+          const nextTaskRes = await pool.query(
+            `INSERT INTO tasks (template_id, assigned_to, assigned_by, title, scheduled_start, due_at, recurrence)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+            [
+              existingTask.template_id,
+              existingTask.assigned_to,
+              existingTask.assigned_by,
+              existingTask.title,
+              nextDates.scheduled_start,
+              nextDates.due_at,
+              recurrence,
+            ]
+          );
+          const nextTaskId = nextTaskRes.rows[0].id;
+          for (const item of itemsRes.rows) {
+            await pool.query(
+              'INSERT INTO task_checklist_items (task_id, step_order, item_name) VALUES ($1, $2, $3)',
+              [nextTaskId, item.step_order, item.item_name]
+            );
+          }
+          autoCreatedNext = true;
+        }
+      }
+    }
+
+    res.json({
+      status: 'success',
+      data: { ...result.rows[0], auto_created_next: autoCreatedNext },
+    });
   } catch (err) {
     console.error('Error PATCH /tasks/:id/status:', err);
     res.status(500).json({ status: 'error', message: err.message });
@@ -483,7 +748,7 @@ router.get('/dashboard/summary', authenticateToken, authorizeAdmin, async (req, 
   try {
     const [tasksRes, feedbacksRes, summaryRes] = await Promise.all([
       pool.query(`
-        SELECT t.id, t.title, t.status, t.risk_label, t.due_at, u.name AS staff_name
+        SELECT t.id, t.title, t.status, t.risk_label, t.due_at, COALESCE(t.recurrence, 'once') AS recurrence, u.name AS staff_name
         FROM tasks t
         LEFT JOIN users u ON t.assigned_to = u.id
         ORDER BY t.due_at DESC
@@ -576,7 +841,7 @@ router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (r
         cards = aiResp.data.cards;
       }
     } catch {
-      // Gunakan fallback cards yang sudah tersusun otomatis di atas
+      // Gunakan fallback cards otomatis
     }
 
     const priorityTasks = tasks.filter(
@@ -599,7 +864,7 @@ router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (r
   }
 });
 
-// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI (HARIAN, MINGGUAN, BULANAN)
+// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI
 router.get('/todos', authenticateToken, async (req, res) => {
   try {
     if (req.user.role === 'admin') {

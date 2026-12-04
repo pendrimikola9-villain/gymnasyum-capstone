@@ -28,6 +28,9 @@ import {
   ClipboardList,
   Repeat,
   CalendarPlus,
+  Pencil,
+  Tag,
+  Users,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
@@ -73,6 +76,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
   const [selectedTask, setSelectedTask] = useState(null);
   const [notice, setNotice] = useState({ text: '', error: false });
 
+  // Pemisahan tab Tugas Aktif vs Riwayat Selesai vs Semua
+  const [taskViewMode, setTaskViewMode] = useState('active');
+
   // Pencarian & Filter Monitoring
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStaff, setFilterStaff] = useState('all');
@@ -82,11 +88,18 @@ export default function AdminView({ activeTab, darkMode = false }) {
   const [filterRisk, setFilterRisk] = useState('all');
   const [filterDate, setFilterDate] = useState('');
 
-  // Form Template Baru
+  // Form Template Checklist (Create & Edit)
+  const [editingTemplateId, setEditingTemplateId] = useState(null);
   const [tplCategory, setTplCategory] = useState('');
   const [tplTitle, setTplTitle] = useState('');
   const [tplDuration, setTplDuration] = useState(30);
   const [tplItems, setTplItems] = useState(['']);
+
+  // Form Manajemen Kategori & Staf OB
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffEmail, setNewStaffEmail] = useState('');
+  const [newStaffPassword, setNewStaffPassword] = useState('secret');
 
   // Form Penjadwalan Tugas Baru (Skala Harian, Mingguan, Bulanan)
   const [taskTemplate, setTaskTemplate] = useState('');
@@ -251,8 +264,24 @@ export default function AdminView({ activeTab, darkMode = false }) {
     [feedbacks]
   );
 
+  const activeTasksTotal = useMemo(
+    () => tasks.filter((t) => t.status !== 'completed').length,
+    [tasks]
+  );
+
+  const completedTasksTotal = useMemo(
+    () => tasks.filter((t) => t.status === 'completed').length,
+    [tasks]
+  );
+
   const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
+    const list = tasks.filter((t) => {
+      const matchViewMode =
+        taskViewMode === 'all'
+          ? true
+          : taskViewMode === 'history'
+          ? t.status === 'completed'
+          : t.status !== 'completed';
       const matchSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchStaff = filterStaff === 'all' || String(t.assigned_to) === filterStaff;
       const matchCategory = filterCategory === 'all' || (t.category_name || '') === filterCategory;
@@ -266,6 +295,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
         (t.due_at && t.due_at.slice(0, 10) === filterDate);
 
       return (
+        matchViewMode &&
         matchSearch &&
         matchStaff &&
         matchCategory &&
@@ -275,8 +305,18 @@ export default function AdminView({ activeTab, darkMode = false }) {
         matchDate
       );
     });
+
+    if (taskViewMode === 'history') {
+      return [...list].sort(
+        (a, b) =>
+          new Date(b.completed_at || b.due_at).getTime() -
+          new Date(a.completed_at || a.due_at).getTime()
+      );
+    }
+    return list;
   }, [
     tasks,
+    taskViewMode,
     searchQuery,
     filterStaff,
     filterCategory,
@@ -292,6 +332,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
   }, [staffTodos, todoFreqFilter]);
 
   const resetFilters = () => {
+    setTaskViewMode('active');
     setSearchQuery('');
     setFilterStaff('all');
     setFilterCategory('all');
@@ -338,28 +379,141 @@ export default function AdminView({ activeTab, darkMode = false }) {
     URL.revokeObjectURL(url);
   };
 
-  const handleCreateTemplate = async (e) => {
+  // CRUD Template Checklist (Create & Update)
+  const resetTemplateForm = () => {
+    setEditingTemplateId(null);
+    setTplTitle('');
+    setTplDuration(30);
+    setTplItems(['']);
+    if (meta.categories.length > 0) {
+      setTplCategory(String(meta.categories[0].id));
+    }
+  };
+
+  const handleStartEditTemplate = (tpl) => {
+    setEditingTemplateId(tpl.id);
+    setTplCategory(String(tpl.category_id || meta.categories[0]?.id || ''));
+    setTplTitle(tpl.title || '');
+    setTplDuration(Number(tpl.estimated_duration_minutes || 30));
+    const stepNames = (tpl.items || []).map((i) => i.item_name);
+    setTplItems(stepNames.length > 0 ? stepNames : ['']);
+    document.getElementById('template-crud-form')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleSaveTemplate = async (e) => {
     e.preventDefault();
     const cleanedItems = tplItems.map((i) => i.trim()).filter(Boolean);
     if (cleanedItems.length === 0) {
       setNotice({ text: 'Minimal masukkan 1 langkah checklist.', error: true });
       return;
     }
+
+    const payload = {
+      category_id: Number(tplCategory),
+      title: tplTitle.trim(),
+      estimated_duration_minutes: Number(tplDuration),
+      items: cleanedItems,
+    };
+
     try {
-      await api.post('/templates', {
-        category_id: Number(tplCategory),
-        title: tplTitle.trim(),
-        estimated_duration_minutes: Number(tplDuration),
-        items: cleanedItems,
-      });
-      setTplTitle('');
-      setTplDuration(30);
-      setTplItems(['']);
-      setNotice({ text: 'Template checklist baru berhasil disimpan.', error: false });
+      if (editingTemplateId) {
+        await api.put(`/templates/${editingTemplateId}`, payload);
+        setNotice({ text: 'Perubahan template checklist berhasil disimpan.', error: false });
+      } else {
+        await api.post('/templates', payload);
+        setNotice({ text: 'Template checklist baru berhasil disimpan.', error: false });
+      }
+      resetTemplateForm();
       fetchAllData();
     } catch (err) {
       setNotice({
         text: err.response?.data?.message || 'Gagal menyimpan template.',
+        error: true,
+      });
+    }
+  };
+
+  const handleDeleteTemplate = async (tpl) => {
+    if (!window.confirm(`Hapus template checklist "${tpl.title}"? Riwayat tugas lama tetap tersimpan aman.`)) {
+      return;
+    }
+    try {
+      await api.delete(`/templates/${tpl.id}`);
+      if (editingTemplateId === tpl.id) resetTemplateForm();
+      if (String(taskTemplate) === String(tpl.id)) setTaskTemplate('other');
+      setNotice({ text: `Template "${tpl.title}" berhasil dihapus.`, error: false });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menghapus template.',
+        error: true,
+      });
+    }
+  };
+
+  // CRUD Kategori Pekerjaan
+  const handleAddCategory = async (e) => {
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
+    try {
+      await api.post('/categories', { name: newCategoryName.trim() });
+      setNewCategoryName('');
+      setNotice({ text: 'Kategori pekerjaan baru berhasil ditambahkan.', error: false });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menambah kategori.',
+        error: true,
+      });
+    }
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    if (!window.confirm(`Hapus kategori "${cat.name}"?`)) return;
+    try {
+      await api.delete(`/categories/${cat.id}`);
+      setNotice({ text: `Kategori "${cat.name}" berhasil dihapus.`, error: false });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menghapus kategori.',
+        error: true,
+      });
+    }
+  };
+
+  // CRUD Staf OB
+  const handleAddStaff = async (e) => {
+    e.preventDefault();
+    if (!newStaffName.trim() || !newStaffEmail.trim()) return;
+    try {
+      await api.post('/staffs', {
+        name: newStaffName.trim(),
+        email: newStaffEmail.trim(),
+        password: newStaffPassword || 'secret',
+      });
+      setNewStaffName('');
+      setNewStaffEmail('');
+      setNewStaffPassword('secret');
+      setNotice({ text: 'Akun Staf OB baru berhasil ditambahkan.', error: false });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menambahkan akun staf.',
+        error: true,
+      });
+    }
+  };
+
+  const handleDeleteStaff = async (staff) => {
+    if (!window.confirm(`Hapus akun staf "${staff.name}"?`)) return;
+    try {
+      await api.delete(`/staffs/${staff.id}`);
+      setNotice({ text: `Akun staf "${staff.name}" berhasil dihapus.`, error: false });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menghapus akun staf.',
         error: true,
       });
     }
@@ -562,7 +716,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
             </button>
           </div>
 
-          {/* Kartu Statistik Utama Berwarna */}
           <div className="grid sm:grid-cols-3 gap-4">
             <div className={`${CARD_CLASS} overflow-hidden hover:-translate-y-0.5`}>
               <div className="h-1.5 w-full bg-gradient-to-r from-[#2563EB] to-blue-400" />
@@ -815,15 +968,21 @@ export default function AdminView({ activeTab, darkMode = false }) {
             )}
           </div>
 
-          {/* Daftar Tugas Operasional + Filter Skala Harian/Mingguan/Bulanan */}
+          {/* Daftar Tugas Operasional + Pemisahan Aktif vs Riwayat Selesai */}
           <div className={`${CARD_CLASS} p-5 space-y-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold text-base text-[#172554]">
-                  Daftar Tugas Operasional ({filteredTasks.length})
+                  {taskViewMode === 'history'
+                    ? `Riwayat Tugas Selesai (${filteredTasks.length})`
+                    : taskViewMode === 'all'
+                    ? `Semua Tugas Terjadwal (${filteredTasks.length})`
+                    : `Daftar Tugas Aktif Berjalan (${filteredTasks.length})`}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Pantau status jadwal skala harian, mingguan, dan bulanan.
+                  {taskViewMode === 'history'
+                    ? 'Menampilkan tugas yang sudah dituntaskan staf lengkap dengan waktu penyelesaian dan foto bukti.'
+                    : 'Tugas yang telah diselesaikan otomatis berpindah ke tab Riwayat Selesai agar pantauan harian tetap bersih.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -842,30 +1001,76 @@ export default function AdminView({ activeTab, darkMode = false }) {
               </div>
             </div>
 
-            {/* Filter Cepat Skala Jadwal */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'all', label: 'Semua Skala' },
-                { id: 'daily', label: 'Harian' },
-                { id: 'weekly', label: 'Mingguan' },
-                { id: 'monthly', label: 'Bulanan' },
-              ].map((pill) => (
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
+              <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#F4F8FD] border border-blue-200/80 self-start">
                 <button
-                  key={pill.id}
                   type="button"
-                  onClick={() => setFilterRecurrence(pill.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                    filterRecurrence === pill.id
-                      ? 'bg-[#172554] text-white shadow-xs'
-                      : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
+                  onClick={() => {
+                    setTaskViewMode('active');
+                    if (filterStatus === 'completed') setFilterStatus('all');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    taskViewMode === 'active'
+                      ? 'bg-[#2563EB] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-blue-50'
                   }`}
                 >
-                  {pill.label}
+                  <Clock className="w-3.5 h-3.5" />
+                  Tugas Aktif ({activeTasksTotal})
                 </button>
-              ))}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskViewMode('history');
+                    setFilterStatus('all');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    taskViewMode === 'history'
+                      ? 'bg-[#0D9488] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-teal-50'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Riwayat Selesai ({completedTasksTotal})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTaskViewMode('all')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    taskViewMode === 'all'
+                      ? 'bg-[#172554] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-200/60'
+                  }`}
+                >
+                  Semua ({tasks.length})
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'Semua Skala' },
+                  { id: 'daily', label: 'Harian' },
+                  { id: 'weekly', label: 'Mingguan' },
+                  { id: 'monthly', label: 'Bulanan' },
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setFilterRecurrence(pill.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                      filterRecurrence === pill.id
+                        ? 'bg-[#172554] text-white shadow-xs'
+                        : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Pencarian & Filter Lanjutan */}
             <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
               <div className="relative lg:col-span-2">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -907,12 +1112,17 @@ export default function AdminView({ activeTab, darkMode = false }) {
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-[#F8FAFC]"
+                disabled={taskViewMode === 'history'}
+                className="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-[#F8FAFC] disabled:opacity-60"
               >
                 <option value="all">Semua Status</option>
-                <option value="pending">Belum Dikerjakan</option>
-                <option value="in_progress">Sedang Dikerjakan</option>
-                <option value="completed">Selesai</option>
+                {taskViewMode !== 'history' && (
+                  <>
+                    <option value="pending">Belum Dikerjakan</option>
+                    <option value="in_progress">Sedang Dikerjakan</option>
+                  </>
+                )}
+                {taskViewMode !== 'active' && <option value="completed">Selesai</option>}
               </select>
 
               <div className="grid grid-cols-2 gap-2">
@@ -937,7 +1147,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
 
             {filteredTasks.length === 0 ? (
               <p className="text-center text-xs text-slate-500 py-8">
-                Tidak ada tugas yang sesuai dengan kriteria pencarian atau filter.
+                Tidak ada tugas yang sesuai dengan kriteria tampilan atau filter saat ini.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -947,7 +1157,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                       <th className="py-3 px-3 rounded-tl-lg">Tugas & Kategori</th>
                       <th className="py-3 px-2 whitespace-nowrap">Skala</th>
                       <th className="py-3 px-2 whitespace-nowrap">Staf</th>
-                      <th className="py-3 px-2 whitespace-nowrap">Batas Tenggat</th>
+                      <th className="py-3 px-2 whitespace-nowrap">
+                        {taskViewMode === 'history' ? 'Waktu Selesai & Tenggat' : 'Batas Tenggat'}
+                      </th>
                       <th className="py-3 px-2 whitespace-nowrap">Status</th>
                       <th className="py-3 px-2 whitespace-nowrap">Risiko AI</th>
                       <th className="py-3 px-3 text-right rounded-tr-lg whitespace-nowrap">Aksi</th>
@@ -987,7 +1199,18 @@ export default function AdminView({ activeTab, darkMode = false }) {
                             {task.staff_name}
                           </td>
                           <td className="py-3 px-2 text-slate-600 whitespace-nowrap">
-                            {formatDateTime(task.due_at)}
+                            {task.status === 'completed' && task.completed_at ? (
+                              <div>
+                                <p className="font-semibold text-[#0D9488]">
+                                  Selesai: {formatDateTime(task.completed_at)}
+                                </p>
+                                <p className="text-[11px] text-slate-400">
+                                  Tenggat: {formatDateTime(task.due_at)}
+                                </p>
+                              </div>
+                            ) : (
+                              formatDateTime(task.due_at)
+                            )}
                           </td>
                           <td className="py-3 px-2 whitespace-nowrap">
                             <span
@@ -1137,7 +1360,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
         </div>
       )}
 
-      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN ==================== */}
+      {/* ==================== TAB 2: TEMPLATE (CRUD LENGKAP), KATEGORI, STAF, & PENJADWALAN ==================== */}
       {activeTab === 'manage' && (
         <div className="space-y-6">
           <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
@@ -1150,7 +1373,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   Manajemen Template & Penjadwalan Tugas
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Susun standar checklist SOP dan atur penugasan skala harian, mingguan, maupun bulanan.
+                  Kelola template checklist SOP, kategori pekerjaan, data staf OB, dan penugasan jadwal.
                 </p>
               </div>
             </div>
@@ -1159,19 +1382,49 @@ export default function AdminView({ activeTab, darkMode = false }) {
               <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
                 {meta.templates.length} Template SOP
               </span>
+              <span className="px-3 py-1 rounded-full bg-amber-50 text-[#D97706] border border-amber-200">
+                {meta.categories.length} Kategori
+              </span>
               <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
                 {meta.staffs.length} Staf Aktif
               </span>
             </div>
           </div>
 
+          {/* Form Create/Edit Template & Form Penjadwalan Tugas */}
           <div className="grid lg:grid-cols-2 gap-6 items-start">
-            <form onSubmit={handleCreateTemplate} className={`${CARD_CLASS} overflow-hidden`}>
-              <div className="h-1.5 w-full bg-gradient-to-r from-[#2563EB] to-blue-400" />
+            <form
+              id="template-crud-form"
+              onSubmit={handleSaveTemplate}
+              className={`${CARD_CLASS} overflow-hidden`}
+            >
+              <div
+                className={`h-1.5 w-full bg-gradient-to-r ${
+                  editingTemplateId ? 'from-[#F59E0B] to-amber-400' : 'from-[#2563EB] to-blue-400'
+                }`}
+              />
               <div className="p-6 space-y-4">
-                <h2 className="font-bold text-base text-[#172554]">Buat Template Checklist Baru</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold text-base text-[#172554]">
+                    {editingTemplateId
+                      ? `Edit Template Checklist #${editingTemplateId}`
+                      : 'Buat Template Checklist Baru'}
+                  </h2>
+                  {editingTemplateId && (
+                    <button
+                      type="button"
+                      onClick={resetTemplateForm}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                    >
+                      <X className="w-3.5 h-3.5" /> Batal Edit
+                    </button>
+                  )}
+                </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Pekerjaan</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Kategori Pekerjaan
+                  </label>
                   <select
                     value={tplCategory}
                     onChange={(e) => setTplCategory(e.target.value)}
@@ -1188,7 +1441,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
 
                 <div className="grid sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Template</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Nama Template
+                    </label>
                     <input
                       type="text"
                       placeholder="Contoh: Sanitasi Area Beban"
@@ -1199,7 +1454,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Estimasi (Menit)</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Estimasi (Menit)
+                    </label>
                     <input
                       type="number"
                       min="5"
@@ -1213,7 +1470,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-slate-700">Langkah-Langkah Checklist</label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Langkah-Langkah Checklist
+                  </label>
                   {tplItems.map((item, idx) => (
                     <div key={idx} className="flex gap-2">
                       <input
@@ -1250,9 +1509,13 @@ export default function AdminView({ activeTab, darkMode = false }) {
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition"
+                  className={`w-full py-2.5 rounded-xl text-white text-sm font-semibold transition ${
+                    editingTemplateId
+                      ? 'bg-[#F59E0B] hover:bg-amber-600'
+                      : 'bg-[#2563EB] hover:bg-blue-700'
+                  }`}
                 >
-                  Simpan Template Checklist
+                  {editingTemplateId ? 'Simpan Perubahan Template' : 'Simpan Template Checklist'}
                 </button>
               </div>
             </form>
@@ -1266,7 +1529,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
               <div className="p-6 space-y-4">
                 <h2 className="font-bold text-base text-[#172554]">Jadwalkan Tugas ke Staf</h2>
 
-                {/* Pilihan Skala Jadwal: Harian, Mingguan, Bulanan */}
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <Repeat className="w-3.5 h-3.5 text-[#0D9488]" /> Skala & Otomatisasi Jadwal:
@@ -1303,7 +1565,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Template Checklist</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Pilih Template Checklist
+                  </label>
                   <select
                     value={taskTemplate}
                     onChange={(e) => setTaskTemplate(e.target.value)}
@@ -1362,7 +1626,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Staf Bertugas (OB)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Staf Bertugas (OB)
+                  </label>
                   <select
                     value={taskStaff}
                     onChange={(e) => setTaskStaff(e.target.value)}
@@ -1378,7 +1644,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Penugasan</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Judul Penugasan
+                  </label>
                   <input
                     type="text"
                     placeholder="Contoh: Cleaning Sore Area Kardio"
@@ -1391,7 +1659,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Mulai</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Waktu Mulai
+                    </label>
                     <input
                       type="datetime-local"
                       value={taskStart}
@@ -1401,7 +1671,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Tenggat</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Batas Tenggat
+                    </label>
                     <input
                       type="datetime-local"
                       value={taskDue}
@@ -1422,7 +1694,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
             </form>
           </div>
 
-          {/* Katalog Template Checklist Aktif */}
+          {/* Katalog Template Checklist Tersedia (Gunakan, Edit, Hapus) */}
           <div className={`${CARD_CLASS} p-6 space-y-4`}>
             <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
               <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
@@ -1433,7 +1705,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   Katalog Template Checklist Tersedia ({meta.templates.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Pilih template standar di bawah ini untuk langsung mengisi form penjadwalan di atas.
+                  Gunakan template untuk penugasan cepat, atau ubah dan hapus sesuai kebutuhan SOP.
                 </p>
               </div>
             </div>
@@ -1442,50 +1714,212 @@ export default function AdminView({ activeTab, darkMode = false }) {
               <p className="text-xs text-slate-500">Belum ada template checklist tersimpan.</p>
             ) : (
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {meta.templates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="p-4 rounded-xl bg-[#F4F8FD] border border-blue-100 flex flex-col justify-between space-y-3 hover:border-[#2563EB] transition"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#2563EB]">
-                          {tpl.category_name || 'Operasional'}
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-500">
-                          Target: {tpl.estimated_duration_minutes} menit
-                        </span>
+                {meta.templates.map((tpl) => {
+                  const isEditingThis = editingTemplateId === tpl.id;
+                  return (
+                    <div
+                      key={tpl.id}
+                      className={`p-4 rounded-xl border flex flex-col justify-between space-y-3 transition ${
+                        isEditingThis
+                          ? 'bg-amber-50/70 border-[#F59E0B] ring-2 ring-amber-200'
+                          : 'bg-[#F4F8FD] border-blue-100 hover:border-[#2563EB]'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#2563EB]">
+                            {tpl.category_name || 'Operasional'}
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            Target: {tpl.estimated_duration_minutes} menit
+                          </span>
+                        </div>
+
+                        <h3 className="font-bold text-sm text-[#172554]">{tpl.title}</h3>
+
+                        <ul className="space-y-1 text-xs text-slate-600 pt-1">
+                          {(tpl.items || []).map((step, sIdx) => (
+                            <li key={step.id || sIdx} className="flex items-start gap-1.5">
+                              <span className="text-[#0D9488] font-bold">{sIdx + 1}.</span>
+                              <span>{step.item_name}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
 
-                      <h3 className="font-bold text-sm text-[#172554]">{tpl.title}</h3>
-
-                      <ul className="space-y-1 text-xs text-slate-600 pt-1">
-                        {(tpl.items || []).map((step, sIdx) => (
-                          <li key={step.id || sIdx} className="flex items-start gap-1.5">
-                            <span className="text-[#0D9488] font-bold">{sIdx + 1}.</span>
-                            <span>{step.item_name}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="pt-2 border-t border-blue-200/60 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTaskTemplate(String(tpl.id));
+                            if (!taskTitle) setTaskTitle(tpl.title);
+                            document
+                              .getElementById('assign-task-form')
+                              ?.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                          className="flex-1 py-2 px-2.5 rounded-lg bg-white border border-blue-200 hover:bg-[#2563EB] hover:text-white text-[#2563EB] text-xs font-semibold transition"
+                        >
+                          Gunakan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTemplate(tpl)}
+                          title="Edit template checklist"
+                          className="py-2 px-2.5 rounded-lg bg-amber-50 border border-amber-200 hover:bg-[#F59E0B] hover:text-white text-[#D97706] text-xs font-semibold inline-flex items-center gap-1 transition"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTemplate(tpl)}
+                          title="Hapus template checklist"
+                          className="p-2 rounded-lg bg-red-50 border border-red-200 hover:bg-red-600 hover:text-white text-red-600 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
+          {/* Manajemen Kategori Pekerjaan & Data Staf OB */}
+          <div className="grid lg:grid-cols-2 gap-6 items-start">
+            {/* Kartu Kelola Kategori Pekerjaan */}
+            <div className={`${CARD_CLASS} p-6 space-y-4`}>
+              <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
+                <div className="p-2 rounded-xl bg-amber-50 text-[#F59E0B]">
+                  <Tag className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#172554]">
+                    Kategori Pekerjaan ({meta.categories.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tambah atau kelola pengelompokan jenis tugas operasional gym.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleAddCategory} className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Nama kategori baru (misal: Perawatan Kolam & Sauna)..."
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm bg-[#F8FAFC]"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition"
+                >
+                  <Plus className="w-4 h-4" /> Tambah
+                </button>
+              </form>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {meta.categories.map((cat) => {
+                  const isSystem = cat.name.toLowerCase() === 'lainnya / tugas dadakan';
+                  return (
+                    <div
+                      key={cat.id}
+                      className="p-3 rounded-xl bg-[#F4F8FD] border border-blue-100 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-semibold text-slate-800">{cat.name}</span>
+                      {isSystem ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-600">
+                          Bawaan Sistem
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(cat)}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition"
+                          title="Hapus kategori"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Kartu Kelola Data Staf OB */}
+            <div className={`${CARD_CLASS} p-6 space-y-4`}>
+              <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
+                <div className="p-2 rounded-xl bg-teal-50 text-[#0D9488]">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#172554]">
+                    Data Staf Operasional / OB ({meta.staffs.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Daftarkan akun staf lapangan yang menerima penugasan checklist.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleAddStaff} className="grid sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  placeholder="Nama lengkap staf..."
+                  value={newStaffName}
+                  onChange={(e) => setNewStaffName(e.target.value)}
+                  className="sm:col-span-4 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-[#F8FAFC]"
+                  required
+                />
+                <input
+                  type="email"
+                  placeholder="Email login staf..."
+                  value={newStaffEmail}
+                  onChange={(e) => setNewStaffEmail(e.target.value)}
+                  className="sm:col-span-4 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-[#F8FAFC]"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Kata sandi"
+                  value={newStaffPassword}
+                  onChange={(e) => setNewStaffPassword(e.target.value)}
+                  className="sm:col-span-2 border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-[#F8FAFC]"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold transition"
+                >
+                  <Plus className="w-4 h-4" /> Staf
+                </button>
+              </form>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {meta.staffs.map((st) => (
+                  <div
+                    key={st.id}
+                    className="p-3 rounded-xl bg-[#F4F8FD] border border-blue-100 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">{st.name}</p>
+                      <p className="text-[11px] text-slate-500">{st.email}</p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setTaskTemplate(String(tpl.id));
-                        if (!taskTitle) setTaskTitle(tpl.title);
-                        document
-                          .getElementById('assign-task-form')
-                          ?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      className="w-full py-2 rounded-lg bg-white border border-blue-200 hover:bg-[#2563EB] hover:text-white text-[#2563EB] text-xs font-semibold transition"
+                      onClick={() => handleDeleteStaff(st)}
+                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition"
+                      title="Hapus akun staf"
                     >
-                      Gunakan Template Ini
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
-            )}
+            </div>
           </div>
         </div>
       )}
