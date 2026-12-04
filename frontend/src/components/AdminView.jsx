@@ -36,6 +36,12 @@ const AI_SERVICE_URL = import.meta.env.VITE_AI_API_URL || 'http://127.0.0.1:8000
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
+function normalizeScale(rec) {
+  if (rec === 'weekly') return 'weekly';
+  if (rec === 'monthly') return 'monthly';
+  return 'daily';
+}
+
 export default function AdminView({ activeTab, darkMode = false }) {
   const [tasks, setTasks] = useState([]);
   const [staffTodos, setStaffTodos] = useState([]);
@@ -82,11 +88,11 @@ export default function AdminView({ activeTab, darkMode = false }) {
   const [tplDuration, setTplDuration] = useState(30);
   const [tplItems, setTplItems] = useState(['']);
 
-  // Form Penjadwalan Tugas Baru (Termasuk Siklus Harian, Mingguan, Bulanan & Tugas Dadakan)
+  // Form Penjadwalan Tugas Baru (Skala Harian, Mingguan, Bulanan)
   const [taskTemplate, setTaskTemplate] = useState('');
   const [taskStaff, setTaskStaff] = useState('');
   const [taskTitle, setTaskTitle] = useState('');
-  const [taskRecurrence, setTaskRecurrence] = useState('once');
+  const [taskRecurrence, setTaskRecurrence] = useState('daily');
   const [taskStart, setTaskStart] = useState('');
   const [taskDue, setTaskDue] = useState('');
   const [customTaskItems, setCustomTaskItems] = useState(['']);
@@ -181,7 +187,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
         template_id: isAdhoc ? 'other' : Number(task.template_id || meta.templates[0]?.id),
         assigned_to: Number(task.assigned_to),
         title: task.title,
-        recurrence: task.recurrence || 'once',
+        recurrence: normalizeScale(task.recurrence),
         scheduled_start: nextStart,
         due_at: nextDue,
         custom_items: isAdhoc
@@ -251,7 +257,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
       const matchStaff = filterStaff === 'all' || String(t.assigned_to) === filterStaff;
       const matchCategory = filterCategory === 'all' || (t.category_name || '') === filterCategory;
       const matchRecurrence =
-        filterRecurrence === 'all' || (t.recurrence || 'once') === filterRecurrence;
+        filterRecurrence === 'all' || normalizeScale(t.recurrence) === filterRecurrence;
       const matchStatus = filterStatus === 'all' || t.status === filterStatus;
       const matchRisk = filterRisk === 'all' || t.risk_label === filterRisk;
       const matchDate =
@@ -300,7 +306,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
       'ID',
       'Judul Tugas',
       'Kategori',
-      'Siklus',
+      'Skala Jadwal',
       'Staf Bertugas',
       'Waktu Mulai',
       'Batas Tenggat',
@@ -388,7 +394,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
       setTaskDue('');
       setCustomTaskItems(['']);
       setNotice({
-        text: `Jadwal tugas (${recLabel}) berhasil ditugaskan ke staf.`,
+        text: `Jadwal tugas skala ${recLabel} berhasil ditugaskan ke staf.`,
         error: false,
       });
       fetchAllData();
@@ -436,15 +442,8 @@ export default function AdminView({ activeTab, darkMode = false }) {
   };
 
   const getRecurrenceBadge = (rec) => {
-    if (rec === 'daily') {
-      return {
-        label: 'Harian',
-        cls: darkMode
-          ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
-          : 'bg-blue-50 text-[#2563EB] border border-blue-200',
-      };
-    }
-    if (rec === 'weekly') {
+    const scale = normalizeScale(rec);
+    if (scale === 'weekly') {
       return {
         label: 'Mingguan',
         cls: darkMode
@@ -452,7 +451,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
           : 'bg-purple-50 text-purple-700 border border-purple-200',
       };
     }
-    if (rec === 'monthly') {
+    if (scale === 'monthly') {
       return {
         label: 'Bulanan',
         cls: darkMode
@@ -461,10 +460,10 @@ export default function AdminView({ activeTab, darkMode = false }) {
       };
     }
     return {
-      label: 'Insidental',
+      label: 'Harian',
       cls: darkMode
-        ? 'bg-slate-800 text-slate-300 border border-slate-700'
-        : 'bg-slate-100 text-slate-600 border border-slate-200',
+        ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
+        : 'bg-blue-50 text-[#2563EB] border border-blue-200',
     };
   };
 
@@ -519,7 +518,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
         ],
   };
 
-  // Parameter Donut Chart SVG untuk Tab Analisis
   const delayPct = Number(dsInsights?.overall_delay_rate_pct || 0);
   const onTimePct = Math.max(0, Number((100 - delayPct).toFixed(1)));
   const donutRadius = 52;
@@ -674,7 +672,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
             </div>
 
             <div className="grid lg:grid-cols-3 gap-4">
-              {/* CARD AI 1 (Amber) */}
               <div className="bg-white/10 rounded-xl p-4 border border-amber-400/35 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-300">
@@ -717,7 +714,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 )}
               </div>
 
-              {/* CARD AI 2 (Blue) */}
               <div className="bg-white/10 rounded-xl p-4 border border-blue-400/35 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-300">
@@ -750,7 +746,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 )}
               </div>
 
-              {/* CARD AI 3 (Teal) */}
               <div className="bg-white/10 rounded-xl p-4 border border-teal-400/35 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-teal-300">
@@ -820,7 +815,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
             )}
           </div>
 
-          {/* Daftar Tugas Operasional + Filter Siklus Harian/Mingguan/Bulanan */}
+          {/* Daftar Tugas Operasional + Filter Skala Harian/Mingguan/Bulanan */}
           <div className={`${CARD_CLASS} p-5 space-y-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -828,7 +823,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   Daftar Tugas Operasional ({filteredTasks.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Pantau status siklus harian, mingguan, bulanan, maupun tugas dadakan.
+                  Pantau status jadwal skala harian, mingguan, dan bulanan.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -847,14 +842,13 @@ export default function AdminView({ activeTab, darkMode = false }) {
               </div>
             </div>
 
-            {/* Filter Cepat Siklus & Status */}
+            {/* Filter Cepat Skala Jadwal */}
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'all', label: 'Semua Siklus' },
-                { id: 'daily', label: 'Tugas Harian' },
-                { id: 'weekly', label: 'Tugas Mingguan' },
-                { id: 'monthly', label: 'Tugas Bulanan' },
-                { id: 'once', label: 'Insidental / Dadakan' },
+                { id: 'all', label: 'Semua Skala' },
+                { id: 'daily', label: 'Harian' },
+                { id: 'weekly', label: 'Mingguan' },
+                { id: 'monthly', label: 'Bulanan' },
               ].map((pill) => (
                 <button
                   key={pill.id}
@@ -951,7 +945,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   <thead>
                     <tr className="border-b border-blue-100 text-[11px] uppercase text-slate-500 bg-[#F4F8FD]">
                       <th className="py-3 px-3 rounded-tl-lg">Tugas & Kategori</th>
-                      <th className="py-3 px-2 whitespace-nowrap">Siklus</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Skala</th>
                       <th className="py-3 px-2 whitespace-nowrap">Staf</th>
                       <th className="py-3 px-2 whitespace-nowrap">Batas Tenggat</th>
                       <th className="py-3 px-2 whitespace-nowrap">Status</th>
@@ -962,7 +956,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {filteredTasks.map((task) => {
                       const st = getStatusLabel(task.status);
-                      const recBadge = getRecurrenceBadge(task.recurrence || 'once');
+                      const recBadge = getRecurrenceBadge(task.recurrence);
                       const checkedCount = (task.checklist_items || []).filter((i) => i.is_checked).length;
                       const totalItems = (task.checklist_items || []).length;
                       return (
@@ -1143,10 +1137,9 @@ export default function AdminView({ activeTab, darkMode = false }) {
         </div>
       )}
 
-      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN + HEADER CARD + KATALOG ==================== */}
+      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN ==================== */}
       {activeTab === 'manage' && (
         <div className="space-y-6">
-          {/* Card Header Halaman Template & Penjadwalan */}
           <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-blue-50 text-[#2563EB]">
@@ -1157,7 +1150,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   Manajemen Template & Penjadwalan Tugas
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Susun standar checklist SOP dan atur penugasan otomatis harian, mingguan, bulanan, maupun dadakan.
+                  Susun standar checklist SOP dan atur penugasan skala harian, mingguan, maupun bulanan.
                 </p>
               </div>
             </div>
@@ -1273,14 +1266,13 @@ export default function AdminView({ activeTab, darkMode = false }) {
               <div className="p-6 space-y-4">
                 <h2 className="font-bold text-base text-[#172554]">Jadwalkan Tugas ke Staf</h2>
 
-                {/* Tombol Pilihan Otomatisasi Siklus Tugas */}
+                {/* Pilihan Skala Jadwal: Harian, Mingguan, Bulanan */}
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                    <Repeat className="w-3.5 h-3.5 text-[#0D9488]" /> Siklus & Otomatisasi Jadwal:
+                    <Repeat className="w-3.5 h-3.5 text-[#0D9488]" /> Skala & Otomatisasi Jadwal:
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     {[
-                      { id: 'once', label: 'Sekali Jalan' },
                       { id: 'daily', label: 'Harian' },
                       { id: 'weekly', label: 'Mingguan' },
                       { id: 'monthly', label: 'Bulanan' },
@@ -1289,7 +1281,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                         key={opt.id}
                         type="button"
                         onClick={() => setTaskRecurrence(opt.id)}
-                        className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition ${
+                        className={`py-2 px-3 rounded-xl text-xs font-semibold border transition ${
                           taskRecurrence === opt.id
                             ? 'bg-[#0D9488] text-white border-[#0D9488] shadow-xs'
                             : 'bg-[#F8FAFC] text-slate-600 border-slate-200 hover:border-teal-300'
@@ -1300,15 +1292,13 @@ export default function AdminView({ activeTab, darkMode = false }) {
                     ))}
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    {taskRecurrence === 'once'
-                      ? 'Tugas dikerjakan 1 kali sesuai tanggal yang ditentukan.'
-                      : `Otomatis dijadwalkan ulang (${
-                          taskRecurrence === 'daily'
-                            ? 'setiap hari'
-                            : taskRecurrence === 'weekly'
-                            ? 'setiap minggu'
-                            : 'setiap bulan'
-                        }) saat staf menyelesaikan tugas ini.`}
+                    Otomatis dijadwalkan ulang (
+                    {taskRecurrence === 'daily'
+                      ? 'setiap hari'
+                      : taskRecurrence === 'weekly'
+                      ? 'setiap minggu'
+                      : 'setiap bulan'}
+                    ) saat staf menyelesaikan tugas ini.
                   </p>
                 </div>
 
@@ -1899,7 +1889,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                     {selectedTask.category_name || 'Operasional'}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-[#2563EB]">
-                    {getRecurrenceBadge(selectedTask.recurrence || 'once').label}
+                    {getRecurrenceBadge(selectedTask.recurrence).label}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold text-[#172554] mt-0.5">{selectedTask.title}</h3>

@@ -21,6 +21,12 @@ import { formatDateTime } from '../utils/dateFormat';
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
+function normalizeScale(rec) {
+  if (rec === 'weekly') return 'weekly';
+  if (rec === 'monthly') return 'monthly';
+  return 'daily';
+}
+
 function compressImageToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -187,7 +193,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
         text:
           nextStatus === 'completed'
             ? autoNext
-              ? `Tugas "${task.title}" Selesai! Jadwal rutin siklus berikutnya otomatis dibuat.`
+              ? `Tugas "${task.title}" Selesai! Jadwal skala berikutnya otomatis dibuat.`
               : `Tugas "${task.title}" berhasil ditandai Selesai!`
             : `Timer kerja dimulai untuk tugas "${task.title}".`,
         error: false,
@@ -270,7 +276,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
 
   const filteredTasks = useMemo(() => {
     if (taskRecFilter === 'all') return tasks;
-    return tasks.filter((t) => (t.recurrence || 'once') === taskRecFilter);
+    return tasks.filter((t) => normalizeScale(t.recurrence) === taskRecFilter);
   }, [tasks, taskRecFilter]);
 
   const filteredTodos = useMemo(() => {
@@ -295,15 +301,8 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
   };
 
   const getRecurrenceBadge = (rec) => {
-    if (rec === 'daily') {
-      return {
-        label: 'Harian',
-        cls: darkMode
-          ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
-          : 'bg-blue-50 text-[#2563EB] border border-blue-200',
-      };
-    }
-    if (rec === 'weekly') {
+    const scale = normalizeScale(rec);
+    if (scale === 'weekly') {
       return {
         label: 'Mingguan',
         cls: darkMode
@@ -311,7 +310,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
           : 'bg-purple-50 text-purple-700 border border-purple-200',
       };
     }
-    if (rec === 'monthly') {
+    if (scale === 'monthly') {
       return {
         label: 'Bulanan',
         cls: darkMode
@@ -320,10 +319,10 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
       };
     }
     return {
-      label: 'Insidental',
+      label: 'Harian',
       cls: darkMode
-        ? 'bg-slate-800 text-slate-300 border border-slate-700'
-        : 'bg-slate-100 text-slate-600 border border-slate-200',
+        ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
+        : 'bg-blue-50 text-[#2563EB] border border-blue-200',
     };
   };
 
@@ -414,9 +413,9 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
                 onChange={(e) => setNewTodoFreq(e.target.value)}
                 className="sm:col-span-3 border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
               >
-                <option value="daily">Siklus: Harian</option>
-                <option value="weekly">Siklus: Mingguan</option>
-                <option value="monthly">Siklus: Bulanan</option>
+                <option value="daily">Skala: Harian</option>
+                <option value="weekly">Skala: Mingguan</option>
+                <option value="monthly">Skala: Bulanan</option>
               </select>
               <button
                 type="submit"
@@ -460,7 +459,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
 
             {filteredTodos.length === 0 ? (
               <p className="text-xs text-slate-500 text-center py-8 bg-[#F4F8FD] rounded-xl border border-blue-100">
-                Belum ada catatan mandiri pada kategori siklus ini.
+                Belum ada catatan mandiri pada kategori skala ini.
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -615,7 +614,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
           <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
-                Daftar Tugas Harian — {currentUser.name || 'Staf OB'}
+                Daftar Tugas Operasional — {currentUser.name || 'Staf OB'}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
                 {activeTasksCount} tugas aktif • {completedTasksCount} tugas selesai
@@ -635,19 +634,15 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
               { id: 'all', label: `Semua Tugas (${tasks.length})` },
               {
                 id: 'daily',
-                label: `Harian (${tasks.filter((t) => (t.recurrence || 'once') === 'daily').length})`,
+                label: `Harian (${tasks.filter((t) => normalizeScale(t.recurrence) === 'daily').length})`,
               },
               {
                 id: 'weekly',
-                label: `Mingguan (${tasks.filter((t) => t.recurrence === 'weekly').length})`,
+                label: `Mingguan (${tasks.filter((t) => normalizeScale(t.recurrence) === 'weekly').length})`,
               },
               {
                 id: 'monthly',
-                label: `Bulanan (${tasks.filter((t) => t.recurrence === 'monthly').length})`,
-              },
-              {
-                id: 'once',
-                label: `Insidental (${tasks.filter((t) => (t.recurrence || 'once') === 'once').length})`,
+                label: `Bulanan (${tasks.filter((t) => normalizeScale(t.recurrence) === 'monthly').length})`,
               },
             ].map((pill) => (
               <button
@@ -667,7 +662,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
 
           {filteredTasks.length === 0 ? (
             <div className={`${CARD_CLASS} p-8 text-center text-xs text-slate-500`}>
-              Belum ada tugas operasional pada kategori siklus ini.
+              Belum ada tugas operasional pada kategori skala ini.
             </div>
           ) : (
             <div className="grid lg:grid-cols-2 gap-5">
@@ -704,7 +699,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
                   !isOverTarget && elapsedMinutes >= targetMinutes * 0.8;
 
                 const previewPhoto = photoDrafts[task.id] || task.proof_photo_url;
-                const recBadge = getRecurrenceBadge(task.recurrence || 'once');
+                const recBadge = getRecurrenceBadge(task.recurrence);
 
                 const topAccent =
                   task.status === 'completed'
