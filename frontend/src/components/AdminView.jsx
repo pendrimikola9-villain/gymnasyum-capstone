@@ -26,6 +26,8 @@ import {
   History,
   Copy,
   ClipboardList,
+  Repeat,
+  CalendarPlus,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
@@ -35,7 +37,6 @@ const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
 export default function AdminView({ activeTab, darkMode = false }) {
-  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [tasks, setTasks] = useState([]);
   const [staffTodos, setStaffTodos] = useState([]);
   const [todoFreqFilter, setTodoFreqFilter] = useState('all');
@@ -66,10 +67,11 @@ export default function AdminView({ activeTab, darkMode = false }) {
   const [selectedTask, setSelectedTask] = useState(null);
   const [notice, setNotice] = useState({ text: '', error: false });
 
-  // Pencarian & 5 Filter Monitoring
+  // Pencarian & Filter Monitoring
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStaff, setFilterStaff] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterRecurrence, setFilterRecurrence] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterRisk, setFilterRisk] = useState('all');
   const [filterDate, setFilterDate] = useState('');
@@ -80,21 +82,14 @@ export default function AdminView({ activeTab, darkMode = false }) {
   const [tplDuration, setTplDuration] = useState(30);
   const [tplItems, setTplItems] = useState(['']);
 
-  // Form Penjadwalan Tugas Baru (Mendukung Template & Tugas Dadakan / Lainnya)
+  // Form Penjadwalan Tugas Baru (Termasuk Siklus Harian, Mingguan, Bulanan & Tugas Dadakan)
   const [taskTemplate, setTaskTemplate] = useState('');
   const [taskStaff, setTaskStaff] = useState('');
   const [taskTitle, setTaskTitle] = useState('');
+  const [taskRecurrence, setTaskRecurrence] = useState('once');
   const [taskStart, setTaskStart] = useState('');
   const [taskDue, setTaskDue] = useState('');
   const [customTaskItems, setCustomTaskItems] = useState(['']);
-
-  // Jam Digital Real-Time (per 1 detik)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -186,6 +181,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
         template_id: isAdhoc ? 'other' : Number(task.template_id || meta.templates[0]?.id),
         assigned_to: Number(task.assigned_to),
         title: task.title,
+        recurrence: task.recurrence || 'once',
         scheduled_start: nextStart,
         due_at: nextDue,
         custom_items: isAdhoc
@@ -254,6 +250,8 @@ export default function AdminView({ activeTab, darkMode = false }) {
       const matchSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchStaff = filterStaff === 'all' || String(t.assigned_to) === filterStaff;
       const matchCategory = filterCategory === 'all' || (t.category_name || '') === filterCategory;
+      const matchRecurrence =
+        filterRecurrence === 'all' || (t.recurrence || 'once') === filterRecurrence;
       const matchStatus = filterStatus === 'all' || t.status === filterStatus;
       const matchRisk = filterRisk === 'all' || t.risk_label === filterRisk;
       const matchDate =
@@ -261,9 +259,26 @@ export default function AdminView({ activeTab, darkMode = false }) {
         (t.scheduled_start && t.scheduled_start.slice(0, 10) === filterDate) ||
         (t.due_at && t.due_at.slice(0, 10) === filterDate);
 
-      return matchSearch && matchStaff && matchCategory && matchStatus && matchRisk && matchDate;
+      return (
+        matchSearch &&
+        matchStaff &&
+        matchCategory &&
+        matchRecurrence &&
+        matchStatus &&
+        matchRisk &&
+        matchDate
+      );
     });
-  }, [tasks, searchQuery, filterStaff, filterCategory, filterStatus, filterRisk, filterDate]);
+  }, [
+    tasks,
+    searchQuery,
+    filterStaff,
+    filterCategory,
+    filterRecurrence,
+    filterStatus,
+    filterRisk,
+    filterDate,
+  ]);
 
   const filteredStaffTodos = useMemo(() => {
     if (todoFreqFilter === 'all') return staffTodos;
@@ -274,6 +289,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
     setSearchQuery('');
     setFilterStaff('all');
     setFilterCategory('all');
+    setFilterRecurrence('all');
     setFilterStatus('all');
     setFilterRisk('all');
     setFilterDate('');
@@ -284,6 +300,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
       'ID',
       'Judul Tugas',
       'Kategori',
+      'Siklus',
       'Staf Bertugas',
       'Waktu Mulai',
       'Batas Tenggat',
@@ -295,6 +312,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
       t.id,
       `"${(t.title || '').replace(/"/g, '""')}"`,
       `"${t.category_name || '-'}"`,
+      `"${getRecurrenceBadge(t.recurrence).label}"`,
       `"${t.staff_name || '-'}"`,
       `"${formatDateTime(t.scheduled_start)}"`,
       `"${formatDateTime(t.due_at)}"`,
@@ -359,15 +377,20 @@ export default function AdminView({ activeTab, darkMode = false }) {
         template_id: isOtherTemplate ? 'other' : Number(taskTemplate),
         assigned_to: Number(taskStaff),
         title: taskTitle.trim(),
+        recurrence: taskRecurrence,
         scheduled_start: new Date(taskStart).toISOString(),
         due_at: new Date(taskDue).toISOString(),
         custom_items: isOtherTemplate ? cleanedCustomItems : undefined,
       });
+      const recLabel = getRecurrenceBadge(taskRecurrence).label;
       setTaskTitle('');
       setTaskStart('');
       setTaskDue('');
       setCustomTaskItems(['']);
-      setNotice({ text: 'Jadwal tugas baru berhasil ditugaskan ke staf.', error: false });
+      setNotice({
+        text: `Jadwal tugas (${recLabel}) berhasil ditugaskan ke staf.`,
+        error: false,
+      });
       fetchAllData();
     } catch (err) {
       setNotice({
@@ -412,6 +435,39 @@ export default function AdminView({ activeTab, darkMode = false }) {
     };
   };
 
+  const getRecurrenceBadge = (rec) => {
+    if (rec === 'daily') {
+      return {
+        label: 'Harian',
+        cls: darkMode
+          ? 'bg-blue-950/80 text-blue-300 border border-blue-700'
+          : 'bg-blue-50 text-[#2563EB] border border-blue-200',
+      };
+    }
+    if (rec === 'weekly') {
+      return {
+        label: 'Mingguan',
+        cls: darkMode
+          ? 'bg-purple-950/80 text-purple-300 border border-purple-700'
+          : 'bg-purple-50 text-purple-700 border border-purple-200',
+      };
+    }
+    if (rec === 'monthly') {
+      return {
+        label: 'Bulanan',
+        cls: darkMode
+          ? 'bg-amber-950/80 text-amber-300 border border-amber-700'
+          : 'bg-amber-50 text-amber-700 border border-amber-200',
+      };
+    }
+    return {
+      label: 'Insidental',
+      cls: darkMode
+        ? 'bg-slate-800 text-slate-300 border border-slate-700'
+        : 'bg-slate-100 text-slate-600 border border-slate-200',
+    };
+  };
+
   const getFrequencyBadge = (freq) => {
     if (freq === 'weekly') {
       return {
@@ -436,18 +492,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
         : 'bg-blue-100 text-[#2563EB] border border-blue-200',
     };
   };
-
-  const formattedLiveDate = currentTime.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-  const formattedLiveClock = currentTime.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 
   const stats = summaryData.stats || {};
   const attentionTotal = (stats.need_attention_count || 0) + (stats.at_risk_count || 0);
@@ -502,7 +546,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
       {/* ==================== TAB 1: MONITORING & AI ==================== */}
       {activeTab === 'monitoring' && (
         <div className="space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white/90 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs">
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
                 Dasbor Monitoring Operasional
@@ -512,90 +556,86 @@ export default function AdminView({ activeTab, darkMode = false }) {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Jam Digital Real-Time */}
-              <div className="px-3.5 py-2 rounded-xl bg-[#F4F8FD] border border-blue-200 flex items-center gap-2.5">
-                <Clock className="w-4 h-4 text-[#2563EB] shrink-0" />
-                <div className="leading-tight">
-                  <p className="text-xs sm:text-sm font-extrabold text-[#172554] tabular-nums">
-                    {formattedLiveClock}
-                  </p>
-                  <p className="text-[10px] text-slate-500">{formattedLiveDate}</p>
-                </div>
-              </div>
-
-              <button
-                onClick={fetchAllData}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition shadow-xs"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Data
-              </button>
-            </div>
+            <button
+              onClick={fetchAllData}
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition shadow-xs"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Data
+            </button>
           </div>
 
-          {/* Kartu Statistik Utama */}
+          {/* Kartu Statistik Utama Berwarna */}
           <div className="grid sm:grid-cols-3 gap-4">
-            <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#2563EB] hover:-translate-y-0.5`}>
-              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-                <span>Total Tugas Terjadwal</span>
-                <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
-                  <Clock className="w-4 h-4" />
+            <div className={`${CARD_CLASS} overflow-hidden hover:-translate-y-0.5`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#2563EB] to-blue-400" />
+              <div className="p-5">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Total Tugas Terjadwal</span>
+                  <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
+                    <Clock className="w-4 h-4" />
+                  </div>
                 </div>
-              </div>
-              <p className="text-3xl font-extrabold text-[#172554] mt-2">
-                {stats.total_tasks || 0}
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                {stats.incomplete_count || 0} tugas masih aktif / berjalan
-              </p>
-            </div>
-
-            <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#0D9488] hover:-translate-y-0.5`}>
-              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-                <span>Tingkat Penyelesaian</span>
-                <div className="p-2 rounded-lg bg-teal-50 text-[#0D9488]">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="flex items-baseline gap-2 mt-2">
-                <p className="text-3xl font-extrabold text-[#0D9488]">
-                  {stats.completion_rate || 0}%
+                <p className="text-3xl font-extrabold text-[#172554] mt-2">
+                  {stats.total_tasks || 0}
                 </p>
-                <span className="text-xs text-slate-500">
-                  ({stats.completed_count || 0} dari {stats.total_tasks || 0} selesai)
-                </span>
-              </div>
-              <div className="w-full h-2.5 bg-slate-200/70 rounded-full mt-2.5 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-[#0D9488] to-teal-400 rounded-full transition-all duration-700"
-                  style={{ width: `${stats.completion_rate || 0}%` }}
-                />
+                <p className="text-xs text-slate-500 mt-1">
+                  {stats.incomplete_count || 0} tugas masih aktif / berjalan
+                </p>
               </div>
             </div>
 
-            <div className={`${CARD_CLASS} p-5 border-t-4 border-t-[#F59E0B] hover:-translate-y-0.5`}>
-              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-                <span>Perlu Perhatian & Berisiko</span>
-                <div className="p-2 rounded-lg bg-amber-50 text-[#F59E0B]">
-                  <AlertTriangle className="w-4 h-4" />
+            <div className={`${CARD_CLASS} overflow-hidden hover:-translate-y-0.5`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0D9488] to-teal-400" />
+              <div className="p-5">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Tingkat Penyelesaian</span>
+                  <div className="p-2 rounded-xl bg-teal-50 text-[#0D9488]">
+                    <CheckCircle2 className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className="flex items-baseline gap-2 mt-2">
+                  <p className="text-3xl font-extrabold text-[#0D9488]">
+                    {stats.completion_rate || 0}%
+                  </p>
+                  <span className="text-xs text-slate-500">
+                    ({stats.completed_count || 0} dari {stats.total_tasks || 0} selesai)
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-slate-200/70 rounded-full mt-2.5 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#0D9488] to-teal-400 rounded-full transition-all duration-700"
+                    style={{ width: `${stats.completion_rate || 0}%` }}
+                  />
                 </div>
               </div>
-              <p className="text-3xl font-extrabold text-[#F59E0B] mt-2">{attentionTotal}</p>
-              <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] font-medium">
-                <span className="inline-flex items-center gap-1 text-[#0D9488]">
-                  <span className="w-2 h-2 rounded-full bg-[#0D9488]" /> On Track ({stats.on_track_count || 0})
-                </span>
-                <span className="inline-flex items-center gap-1 text-[#F59E0B]">
-                  <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> Attention ({stats.need_attention_count || 0})
-                </span>
-                <span className="inline-flex items-center gap-1 text-red-500">
-                  <span className="w-2 h-2 rounded-full bg-red-500" /> At Risk ({stats.at_risk_count || 0})
-                </span>
+            </div>
+
+            <div className={`${CARD_CLASS} overflow-hidden hover:-translate-y-0.5`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#F59E0B] to-amber-400" />
+              <div className="p-5">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Perlu Perhatian & Berisiko</span>
+                  <div className="p-2 rounded-xl bg-amber-50 text-[#F59E0B]">
+                    <AlertTriangle className="w-4 h-4" />
+                  </div>
+                </div>
+                <p className="text-3xl font-extrabold text-[#F59E0B] mt-2">{attentionTotal}</p>
+                <div className="flex flex-wrap items-center gap-2.5 mt-2 text-[11px] font-medium">
+                  <span className="inline-flex items-center gap-1 text-[#0D9488]">
+                    <span className="w-2 h-2 rounded-full bg-[#0D9488]" /> On Track ({stats.on_track_count || 0})
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#F59E0B]">
+                    <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> Attention ({stats.need_attention_count || 0})
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-red-500">
+                    <span className="w-2 h-2 rounded-full bg-red-500" /> At Risk ({stats.at_risk_count || 0})
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Asisten Operasional AI — Terbagi Menjadi 3 Card + Riwayat Audit AI */}
+          {/* Asisten Operasional AI — 3 Card Berwarna */}
           <div className="bg-gradient-to-br from-[#172554] via-blue-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-[0_10px_30px_rgba(23,37,84,0.18)] space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div className="flex items-center gap-2.5">
@@ -634,8 +674,8 @@ export default function AdminView({ activeTab, darkMode = false }) {
             </div>
 
             <div className="grid lg:grid-cols-3 gap-4">
-              {/* CARD AI 1 */}
-              <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-amber-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
+              {/* CARD AI 1 (Amber) */}
+              <div className="bg-white/10 rounded-xl p-4 border border-amber-400/35 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-300">
                     <Target className="w-4 h-4" /> 1. Tugas Fokus Utama
@@ -677,8 +717,8 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 )}
               </div>
 
-              {/* CARD AI 2 */}
-              <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-blue-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
+              {/* CARD AI 2 (Blue) */}
+              <div className="bg-white/10 rounded-xl p-4 border border-blue-400/35 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-300">
                     <MessageSquare className="w-4 h-4" /> 2. Pesan Perlu Dibalas
@@ -710,8 +750,8 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 )}
               </div>
 
-              {/* CARD AI 3 */}
-              <div className="bg-white/10 backdrop-blur-xs rounded-xl p-4 border border-teal-400/30 space-y-3 transition-all duration-300 hover:bg-white/15">
+              {/* CARD AI 3 (Teal) */}
+              <div className="bg-white/10 rounded-xl p-4 border border-teal-400/35 space-y-3 transition-all duration-300 hover:bg-white/15">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-teal-300">
                     <Lightbulb className="w-4 h-4" /> 3. Evaluasi & Rekomendasi
@@ -737,7 +777,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
               </div>
             </div>
 
-            {/* Panel Riwayat Audit AI */}
             {showAiHistory && (
               <div className="bg-slate-950/65 border border-blue-400/25 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -781,12 +820,17 @@ export default function AdminView({ activeTab, darkMode = false }) {
             )}
           </div>
 
-          {/* Daftar Tugas Wajib Terjadwal */}
+          {/* Daftar Tugas Operasional + Filter Siklus Harian/Mingguan/Bulanan */}
           <div className={`${CARD_CLASS} p-5 space-y-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="font-bold text-base text-[#172554]">
-                Daftar Tugas Operasional ({filteredTasks.length})
-              </h2>
+              <div>
+                <h2 className="font-bold text-base text-[#172554]">
+                  Daftar Tugas Operasional ({filteredTasks.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Pantau status siklus harian, mingguan, bulanan, maupun tugas dadakan.
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={resetFilters}
@@ -803,37 +847,31 @@ export default function AdminView({ activeTab, darkMode = false }) {
               </div>
             </div>
 
-            {/* Tombol Filter Cepat Status/Risiko */}
-            <div className="flex flex-wrap gap-1.5">
+            {/* Filter Cepat Siklus & Status */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { label: 'Semua Tugas', risk: 'all', status: 'all' },
-                { label: 'At Risk', risk: 'At Risk', status: 'all' },
-                { label: 'Need Attention', risk: 'Need Attention', status: 'all' },
-                { label: 'On Track', risk: 'On Track', status: 'all' },
-                { label: 'Sudah Selesai', risk: 'all', status: 'completed' },
-              ].map((pill) => {
-                const isActive = filterRisk === pill.risk && filterStatus === pill.status;
-                return (
-                  <button
-                    key={pill.label}
-                    type="button"
-                    onClick={() => {
-                      setFilterRisk(pill.risk);
-                      setFilterStatus(pill.status);
-                    }}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
-                      isActive
-                        ? 'bg-[#172554] text-white shadow-xs'
-                        : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                );
-              })}
+                { id: 'all', label: 'Semua Siklus' },
+                { id: 'daily', label: 'Tugas Harian' },
+                { id: 'weekly', label: 'Tugas Mingguan' },
+                { id: 'monthly', label: 'Tugas Bulanan' },
+                { id: 'once', label: 'Insidental / Dadakan' },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setFilterRecurrence(pill.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    filterRecurrence === pill.id
+                      ? 'bg-[#172554] text-white shadow-xs'
+                      : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
             </div>
 
-            {/* Pencarian & 5 Filter */}
+            {/* Pencarian & Filter Lanjutan */}
             <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
               <div className="relative lg:col-span-2">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -913,6 +951,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   <thead>
                     <tr className="border-b border-blue-100 text-[11px] uppercase text-slate-500 bg-[#F4F8FD]">
                       <th className="py-3 px-3 rounded-tl-lg">Tugas & Kategori</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Siklus</th>
                       <th className="py-3 px-2 whitespace-nowrap">Staf</th>
                       <th className="py-3 px-2 whitespace-nowrap">Batas Tenggat</th>
                       <th className="py-3 px-2 whitespace-nowrap">Status</th>
@@ -923,6 +962,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {filteredTasks.map((task) => {
                       const st = getStatusLabel(task.status);
+                      const recBadge = getRecurrenceBadge(task.recurrence || 'once');
                       const checkedCount = (task.checklist_items || []).filter((i) => i.is_checked).length;
                       const totalItems = (task.checklist_items || []).length;
                       return (
@@ -941,6 +981,13 @@ export default function AdminView({ activeTab, darkMode = false }) {
                                 </span>
                               )}
                             </div>
+                          </td>
+                          <td className="py-3 px-2 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${recBadge.cls}`}
+                            >
+                              {recBadge.label}
+                            </span>
                           </td>
                           <td className="py-3 px-2 text-slate-700 font-medium whitespace-nowrap">
                             {task.staff_name}
@@ -993,11 +1040,11 @@ export default function AdminView({ activeTab, darkMode = false }) {
             )}
           </div>
 
-          {/* Kartu Pemantau Catatan Tugas Mandiri Staf (OB) + Filter Frekuensi */}
+          {/* Kartu Pemantau Catatan Tugas Mandiri Staf (OB) */}
           <div className={`${CARD_CLASS} p-5 space-y-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
+                <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
                   <ListTodo className="w-4 h-4" />
                 </div>
                 <div>
@@ -1010,7 +1057,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
                 </div>
               </div>
 
-              {/* Filter Siklus Frekuensi */}
               <div className="flex flex-wrap gap-1.5">
                 {[
                   { id: 'all', label: 'Semua' },
@@ -1097,148 +1143,103 @@ export default function AdminView({ activeTab, darkMode = false }) {
         </div>
       )}
 
-      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN + KATALOG TEMPLATE ==================== */}
+      {/* ==================== TAB 2: TEMPLATE & PENJADWALAN + HEADER CARD + KATALOG ==================== */}
       {activeTab === 'manage' && (
         <div className="space-y-6">
-          <div className="grid lg:grid-cols-2 gap-6">
-            <form onSubmit={handleCreateTemplate} className={`${CARD_CLASS} p-6 space-y-4`}>
-              <h2 className="font-bold text-base text-[#172554]">Buat Template Checklist Baru</h2>
+          {/* Card Header Halaman Template & Penjadwalan */}
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#2563EB]">
+                <CalendarPlus className="w-5 h-5" />
+              </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Pekerjaan</label>
-                <select
-                  value={tplCategory}
-                  onChange={(e) => setTplCategory(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
-                >
-                  {meta.categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                  Manajemen Template & Penjadwalan Tugas
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Susun standar checklist SOP dan atur penugasan otomatis harian, mingguan, bulanan, maupun dadakan.
+                </p>
               </div>
+            </div>
 
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Template</label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: Sanitasi Area Beban"
-                    value={tplTitle}
-                    onChange={(e) => setTplTitle(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                    required
-                  />
-                </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
+                {meta.templates.length} Template SOP
+              </span>
+              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
+                {meta.staffs.length} Staf Aktif
+              </span>
+            </div>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-6 items-start">
+            <form onSubmit={handleCreateTemplate} className={`${CARD_CLASS} overflow-hidden`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#2563EB] to-blue-400" />
+              <div className="p-6 space-y-4">
+                <h2 className="font-bold text-base text-[#172554]">Buat Template Checklist Baru</h2>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Estimasi (Menit)</label>
-                  <input
-                    type="number"
-                    min="5"
-                    max="480"
-                    value={tplDuration}
-                    onChange={(e) => setTplDuration(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Pekerjaan</label>
+                  <select
+                    value={tplCategory}
+                    onChange={(e) => setTplCategory(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC]"
                     required
-                  />
+                  >
+                    {meta.categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </div>
 
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">Langkah-Langkah Checklist</label>
-                {tplItems.map((item, idx) => (
-                  <div key={idx} className="flex gap-2">
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Template</label>
                     <input
                       type="text"
-                      placeholder={`Langkah ${idx + 1}`}
-                      value={item}
-                      onChange={(e) => {
-                        const copy = [...tplItems];
-                        copy[idx] = e.target.value;
-                        setTplItems(copy);
-                      }}
-                      className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-[#F8FAFC]"
+                      placeholder="Contoh: Sanitasi Area Beban"
+                      value={tplTitle}
+                      onChange={(e) => setTplTitle(e.target.value)}
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-[#F8FAFC]"
                       required
                     />
-                    {tplItems.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setTplItems(tplItems.filter((_, i) => i !== idx))}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
                   </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setTplItems([...tplItems, ''])}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Tambah Langkah
-                </button>
-              </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Estimasi (Menit)</label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="480"
+                      value={tplDuration}
+                      onChange={(e) => setTplDuration(e.target.value)}
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-[#F8FAFC]"
+                      required
+                    />
+                  </div>
+                </div>
 
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold"
-              >
-                Simpan Template Checklist
-              </button>
-            </form>
-
-            <form
-              id="assign-task-form"
-              onSubmit={handleCreateTask}
-              className={`${CARD_CLASS} p-6 space-y-4`}
-            >
-              <h2 className="font-bold text-base text-[#172554]">Jadwalkan Tugas ke Staf</h2>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Template Checklist</label>
-                <select
-                  value={taskTemplate}
-                  onChange={(e) => setTaskTemplate(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
-                >
-                  {meta.templates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.title} ({tpl.estimated_duration_minutes} menit)
-                    </option>
-                  ))}
-                  <option value="other">Lainnya / Tugas Dadakan (Input Checklist Manual)</option>
-                </select>
-              </div>
-
-              {/* Input Checklist Manual saat memilih Lainnya / Tugas Dadakan */}
-              {taskTemplate === 'other' && (
-                <div className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-200 space-y-2">
-                  <label className="block text-xs font-bold text-[#2563EB]">
-                    Langkah Checklist Tugas Dadakan / Lainnya:
-                  </label>
-                  {customTaskItems.map((step, idx) => (
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700">Langkah-Langkah Checklist</label>
+                  {tplItems.map((item, idx) => (
                     <div key={idx} className="flex gap-2">
                       <input
                         type="text"
-                        placeholder={`Langkah lapangan ${idx + 1} (misal: Bersihkan tumpahan minuman di area treadmill)`}
-                        value={step}
+                        placeholder={`Langkah ${idx + 1}`}
+                        value={item}
                         onChange={(e) => {
-                          const copy = [...customTaskItems];
+                          const copy = [...tplItems];
                           copy[idx] = e.target.value;
-                          setCustomTaskItems(copy);
+                          setTplItems(copy);
                         }}
-                        className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white"
+                        className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-sm bg-[#F8FAFC]"
                         required
                       />
-                      {customTaskItems.length > 1 && (
+                      {tplItems.length > 1 && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setCustomTaskItems(customTaskItems.filter((_, i) => i !== idx))
-                          }
-                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                          onClick={() => setTplItems(tplItems.filter((_, i) => i !== idx))}
+                          className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1247,93 +1248,203 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   ))}
                   <button
                     type="button"
-                    onClick={() => setCustomTaskItems([...customTaskItems, ''])}
+                    onClick={() => setTplItems([...tplItems, ''])}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Tambah Langkah Tugas Dadakan
+                    <Plus className="w-3.5 h-3.5" /> Tambah Langkah
                   </button>
                 </div>
-              )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Staf Bertugas (OB)</label>
-                <select
-                  value={taskStaff}
-                  onChange={(e) => setTaskStaff(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition"
                 >
-                  {meta.staffs.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.email})
-                    </option>
-                  ))}
-                </select>
+                  Simpan Template Checklist
+                </button>
               </div>
+            </form>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Penugasan</label>
-                <input
-                  type="text"
-                  placeholder={
-                    taskTemplate === 'other'
-                      ? 'Contoh: Tugas Dadakan Pembersihan Area Kaca Depan'
-                      : 'Contoh: Cleaning Sore Area Kardio'
-                  }
-                  value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                  required
-                />
-              </div>
+            <form
+              id="assign-task-form"
+              onSubmit={handleCreateTask}
+              className={`${CARD_CLASS} overflow-hidden`}
+            >
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0D9488] to-teal-400" />
+              <div className="p-6 space-y-4">
+                <h2 className="font-bold text-base text-[#172554]">Jadwalkan Tugas ke Staf</h2>
 
-              <div className="grid sm:grid-cols-2 gap-3">
+                {/* Tombol Pilihan Otomatisasi Siklus Tugas */}
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                    <Repeat className="w-3.5 h-3.5 text-[#0D9488]" /> Siklus & Otomatisasi Jadwal:
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { id: 'once', label: 'Sekali Jalan' },
+                      { id: 'daily', label: 'Harian' },
+                      { id: 'weekly', label: 'Mingguan' },
+                      { id: 'monthly', label: 'Bulanan' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setTaskRecurrence(opt.id)}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition ${
+                          taskRecurrence === opt.id
+                            ? 'bg-[#0D9488] text-white border-[#0D9488] shadow-xs'
+                            : 'bg-[#F8FAFC] text-slate-600 border-slate-200 hover:border-teal-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {taskRecurrence === 'once'
+                      ? 'Tugas dikerjakan 1 kali sesuai tanggal yang ditentukan.'
+                      : `Otomatis dijadwalkan ulang (${
+                          taskRecurrence === 'daily'
+                            ? 'setiap hari'
+                            : taskRecurrence === 'weekly'
+                            ? 'setiap minggu'
+                            : 'setiap bulan'
+                        }) saat staf menyelesaikan tugas ini.`}
+                  </p>
+                </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Mulai</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Template Checklist</label>
+                  <select
+                    value={taskTemplate}
+                    onChange={(e) => setTaskTemplate(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC]"
+                    required
+                  >
+                    {meta.templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.title} ({tpl.estimated_duration_minutes} menit)
+                      </option>
+                    ))}
+                    <option value="other">Lainnya / Tugas Dadakan (Input Checklist Manual)</option>
+                  </select>
+                </div>
+
+                {taskTemplate === 'other' && (
+                  <div className="p-3.5 rounded-xl bg-[#F4F8FD] border border-blue-200 space-y-2">
+                    <label className="block text-xs font-bold text-[#2563EB]">
+                      Langkah Checklist Tugas Dadakan / Lainnya:
+                    </label>
+                    {customTaskItems.map((step, idx) => (
+                      <div key={idx} className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder={`Langkah lapangan ${idx + 1}`}
+                          value={step}
+                          onChange={(e) => {
+                            const copy = [...customTaskItems];
+                            copy[idx] = e.target.value;
+                            setCustomTaskItems(copy);
+                          }}
+                          className="flex-1 border border-slate-300 rounded-xl px-3 py-1.5 text-xs bg-white"
+                          required
+                        />
+                        {customTaskItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomTaskItems(customTaskItems.filter((_, i) => i !== idx))
+                            }
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setCustomTaskItems([...customTaskItems, ''])}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah Langkah Tugas Dadakan
+                    </button>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Staf Bertugas (OB)</label>
+                  <select
+                    value={taskStaff}
+                    onChange={(e) => setTaskStaff(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC]"
+                    required
+                  >
+                    {meta.staffs.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Penugasan</label>
                   <input
-                    type="datetime-local"
-                    value={taskStart}
-                    onChange={(e) => setTaskStart(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
+                    type="text"
+                    placeholder="Contoh: Cleaning Sore Area Kardio"
+                    value={taskTitle}
+                    onChange={(e) => setTaskTitle(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-[#F8FAFC]"
                     required
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Tenggat</label>
-                  <input
-                    type="datetime-local"
-                    value={taskDue}
-                    onChange={(e) => setTaskDue(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-[#F8FAFC]"
-                    required
-                  />
-                </div>
-              </div>
 
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-sm font-semibold"
-              >
-                Tugaskan Sekarang
-              </button>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Waktu Mulai</label>
+                    <input
+                      type="datetime-local"
+                      value={taskStart}
+                      onChange={(e) => setTaskStart(e.target.value)}
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-[#F8FAFC]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Tenggat</label>
+                    <input
+                      type="datetime-local"
+                      value={taskDue}
+                      onChange={(e) => setTaskDue(e.target.value)}
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-[#F8FAFC]"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-sm font-semibold transition"
+                >
+                  Tugaskan Sekarang
+                </button>
+              </div>
             </form>
           </div>
 
           {/* Katalog Template Checklist Aktif */}
           <div className={`${CARD_CLASS} p-6 space-y-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-blue-50 text-[#2563EB]">
-                  <ClipboardList className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-base text-[#172554]">
-                    Katalog Template Checklist Tersedia ({meta.templates.length})
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Daftar standar SOP pekerjaan yang siap digunakan untuk penjadwalan staf.
-                  </p>
-                </div>
+            <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
+              <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
+                <ClipboardList className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="font-bold text-base text-[#172554]">
+                  Katalog Template Checklist Tersedia ({meta.templates.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Pilih template standar di bawah ini untuk langsung mengisi form penjadwalan di atas.
+                </p>
               </div>
             </div>
 
@@ -1348,7 +1459,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#2563EB]">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#2563EB]">
                           {tpl.category_name || 'Operasional'}
                         </span>
                         <span className="text-[11px] font-semibold text-slate-500">
@@ -1467,7 +1578,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
                           strokeWidth="16"
                           strokeDasharray={`${delayStroke} ${donutCircumference}`}
                           strokeLinecap="round"
-                          className="transition-all duration-700"
                         />
                       </svg>
                       <div className="absolute text-center">
@@ -1514,15 +1624,15 @@ export default function AdminView({ activeTab, darkMode = false }) {
                           'from-[#172554] to-blue-800',
                         ];
                         return (
-                          <div key={idx} className="flex flex-col items-center h-full justify-end group">
-                            <span className="text-xs font-extrabold text-[#172554] mb-1.5 group-hover:scale-110 transition-transform">
+                          <div key={idx} className="flex flex-col items-center h-full justify-end">
+                            <span className="text-xs font-extrabold text-[#172554] mb-1.5">
                               {pct}%
                             </span>
                             <div className="w-full max-w-[44px] h-28 bg-slate-200/80 rounded-t-xl flex items-end overflow-hidden p-0.5">
                               <div
                                 className={`w-full rounded-t-lg bg-gradient-to-t ${
                                   barColors[idx % barColors.length]
-                                } transition-all duration-700`}
+                                }`}
                                 style={{ height: `${Math.min(100, Math.max(12, pct * 1.8))}%` }}
                               />
                             </div>
@@ -1573,7 +1683,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                           </div>
                           <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-700 ${
+                              className={`h-full rounded-full ${
                                 isHigh
                                   ? 'bg-gradient-to-r from-[#F59E0B] to-amber-400'
                                   : 'bg-gradient-to-r from-[#2563EB] to-blue-400'
@@ -1632,7 +1742,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                           </div>
                           <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-[#2563EB] rounded-full transition-all duration-700"
+                              className="h-full bg-[#2563EB] rounded-full"
                               style={{ width: `${estPct}%` }}
                             />
                           </div>
@@ -1646,7 +1756,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                           </div>
                           <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-700 ${
+                              className={`h-full rounded-full ${
                                 isOver ? 'bg-[#F59E0B]' : 'bg-[#0D9488]'
                               }`}
                               style={{ width: `${actPct}%` }}
@@ -1707,7 +1817,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <div
-                          className={`p-2 rounded-lg ${
+                          className={`p-2 rounded-xl ${
                             isResolved
                               ? 'bg-teal-50 text-[#0D9488]'
                               : 'bg-amber-50 text-[#F59E0B]'
@@ -1750,7 +1860,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
                       <div className="space-y-2 pt-1">
                         <textarea
                           rows="2"
-                          placeholder="Tulis balasan tindak lanjut untuk staf (misal: Stok cairan pembersih sudah ditambah di gudang)..."
+                          placeholder="Tulis balasan tindak lanjut untuk staf..."
                           value={replyDrafts[fb.id] || ''}
                           onChange={(e) =>
                             setReplyDrafts((prev) => ({ ...prev, [fb.id]: e.target.value }))
@@ -1784,10 +1894,15 @@ export default function AdminView({ activeTab, darkMode = false }) {
           <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl border border-blue-200">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[11px] font-semibold uppercase text-[#2563EB]">
-                  {selectedTask.category_name || 'Operasional'}
-                </span>
-                <h3 className="text-lg font-bold text-[#172554]">{selectedTask.title}</h3>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase text-[#2563EB]">
+                    {selectedTask.category_name || 'Operasional'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-[#2563EB]">
+                    {getRecurrenceBadge(selectedTask.recurrence || 'once').label}
+                  </span>
+                </div>
+                <h3 className="text-lg font-bold text-[#172554] mt-0.5">{selectedTask.title}</h3>
                 <p className="text-xs text-slate-500">Staf bertugas: {selectedTask.staff_name}</p>
               </div>
               <button
