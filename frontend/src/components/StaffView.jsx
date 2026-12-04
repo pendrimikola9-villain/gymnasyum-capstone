@@ -14,6 +14,7 @@ import {
   Timer,
   X,
   RefreshCw,
+  History,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
@@ -81,6 +82,8 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [notice, setNotice] = useState({ text: '', error: false });
 
+  // Pemisahan tab Tugas Aktif vs Riwayat Selesai
+  const [taskViewTab, setTaskViewTab] = useState('active');
   const [taskRecFilter, setTaskRecFilter] = useState('all');
   const [photoDrafts, setPhotoDrafts] = useState({});
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
@@ -193,8 +196,8 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
         text:
           nextStatus === 'completed'
             ? autoNext
-              ? `Tugas "${task.title}" Selesai! Jadwal skala berikutnya otomatis dibuat.`
-              : `Tugas "${task.title}" berhasil ditandai Selesai!`
+              ? `Tugas "${task.title}" selesai & dipindahkan ke tab Riwayat Selesai! Jadwal berikutnya otomatis dibuat.`
+              : `Tugas "${task.title}" selesai & dipindahkan ke tab Riwayat Selesai!`
             : `Timer kerja dimulai untuk tugas "${task.title}".`,
         error: false,
       });
@@ -274,10 +277,24 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
     }
   };
 
+  const tasksByViewTab = useMemo(() => {
+    const list = tasks.filter((t) =>
+      taskViewTab === 'history' ? t.status === 'completed' : t.status !== 'completed'
+    );
+    if (taskViewTab === 'history') {
+      return [...list].sort(
+        (a, b) =>
+          new Date(b.completed_at || b.due_at).getTime() -
+          new Date(a.completed_at || a.due_at).getTime()
+      );
+    }
+    return list;
+  }, [tasks, taskViewTab]);
+
   const filteredTasks = useMemo(() => {
-    if (taskRecFilter === 'all') return tasks;
-    return tasks.filter((t) => normalizeScale(t.recurrence) === taskRecFilter);
-  }, [tasks, taskRecFilter]);
+    if (taskRecFilter === 'all') return tasksByViewTab;
+    return tasksByViewTab.filter((t) => normalizeScale(t.recurrence) === taskRecFilter);
+  }, [tasksByViewTab, taskRecFilter]);
 
   const filteredTodos = useMemo(() => {
     if (todoFreqFilter === 'all') return todos;
@@ -608,7 +625,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
         </div>
       )}
 
-      {/* ==================== TAB 1 (DEFAULT): DAFTAR TUGAS & CHECKLIST REAL-TIME ==================== */}
+      {/* ==================== TAB 1 (DEFAULT): TUGAS AKTIF & RIWAYAT SELESAI ==================== */}
       {currentTab === 'tasks' && (
         <div className="space-y-5">
           <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
@@ -617,7 +634,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
                 Daftar Tugas Operasional — {currentUser.name || 'Staf OB'}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                {activeTasksCount} tugas aktif • {completedTasksCount} tugas selesai
+                {activeTasksCount} tugas aktif berjalan • {completedTasksCount} tugas tersimpan di riwayat selesai
               </p>
             </div>
 
@@ -629,40 +646,99 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { id: 'all', label: `Semua Tugas (${tasks.length})` },
-              {
-                id: 'daily',
-                label: `Harian (${tasks.filter((t) => normalizeScale(t.recurrence) === 'daily').length})`,
-              },
-              {
-                id: 'weekly',
-                label: `Mingguan (${tasks.filter((t) => normalizeScale(t.recurrence) === 'weekly').length})`,
-              },
-              {
-                id: 'monthly',
-                label: `Bulanan (${tasks.filter((t) => normalizeScale(t.recurrence) === 'monthly').length})`,
-              },
-            ].map((pill) => (
+          {/* Sakelar Utama: Tugas Aktif vs Riwayat Selesai */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="inline-flex p-1 rounded-xl bg-white border border-blue-200 shadow-xs self-start">
               <button
-                key={pill.id}
                 type="button"
-                onClick={() => setTaskRecFilter(pill.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                  taskRecFilter === pill.id
-                    ? 'bg-[#172554] text-white shadow-xs'
-                    : 'bg-white text-slate-600 border border-blue-200 hover:bg-blue-50'
+                onClick={() => setTaskViewTab('active')}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                  taskViewTab === 'active'
+                    ? 'bg-[#2563EB] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-blue-50'
                 }`}
               >
-                {pill.label}
+                <Clock className="w-3.5 h-3.5" />
+                Tugas Aktif
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] ${
+                    taskViewTab === 'active'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-blue-100 text-[#2563EB]'
+                  }`}
+                >
+                  {activeTasksCount}
+                </span>
               </button>
-            ))}
+
+              <button
+                type="button"
+                onClick={() => setTaskViewTab('history')}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
+                  taskViewTab === 'history'
+                    ? 'bg-[#0D9488] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-teal-50'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                Riwayat Selesai
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] ${
+                    taskViewTab === 'history'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-teal-100 text-[#0D9488]'
+                  }`}
+                >
+                  {completedTasksCount}
+                </span>
+              </button>
+            </div>
+
+            {/* Filter Skala Jadwal sesuai Tab Aktif */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all', label: `Semua (${tasksByViewTab.length})` },
+                {
+                  id: 'daily',
+                  label: `Harian (${tasksByViewTab.filter((t) => normalizeScale(t.recurrence) === 'daily').length})`,
+                },
+                {
+                  id: 'weekly',
+                  label: `Mingguan (${tasksByViewTab.filter((t) => normalizeScale(t.recurrence) === 'weekly').length})`,
+                },
+                {
+                  id: 'monthly',
+                  label: `Bulanan (${tasksByViewTab.filter((t) => normalizeScale(t.recurrence) === 'monthly').length})`,
+                },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setTaskRecFilter(pill.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    taskRecFilter === pill.id
+                      ? 'bg-[#172554] text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-blue-200 hover:bg-blue-50'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {filteredTasks.length === 0 ? (
-            <div className={`${CARD_CLASS} p-8 text-center text-xs text-slate-500`}>
-              Belum ada tugas operasional pada kategori skala ini.
+            <div className={`${CARD_CLASS} p-8 text-center text-xs text-slate-500 space-y-1`}>
+              <p className="font-semibold text-slate-700">
+                {taskViewTab === 'active'
+                  ? 'Tidak ada tugas aktif yang menunggu dikerjakan pada kategori ini.'
+                  : 'Belum ada tugas pada tab Riwayat Selesai untuk kategori ini.'}
+              </p>
+              <p>
+                {taskViewTab === 'active'
+                  ? 'Semua tugas yang sudah ditandai selesai otomatis tersimpan di tab Riwayat Selesai.'
+                  : 'Selesaikan tugas aktif terlebih dahulu untuk mencatat riwayat pengerjaan.'}
+              </p>
             </div>
           ) : (
             <div className="grid lg:grid-cols-2 gap-5">
