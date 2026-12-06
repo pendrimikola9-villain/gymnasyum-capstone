@@ -2,18 +2,20 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Penyesuaian Palet Otomatis saat Mode Gelap Aktif */
+/* Palet Bersih saat Mode Gelap Aktif */
 .dark-theme {
   color-scheme: dark;
 }
 
 .dark-theme .bg-white,
+.dark-theme .bg-white\/95,
 .dark-theme .bg-white\/90 {
-  background-color: #0f172a !important;
+  background-color: #111827 !important;
 }
 
+.dark-theme .bg-\[\#F4F7FB\],
 .dark-theme .bg-\[\#EEF4FB\] {
-  background-color: #020617 !important;
+  background-color: #0b1120 !important;
 }
 
 .dark-theme .bg-\[\#F4F8FD\],
@@ -24,7 +26,7 @@
 .dark-theme .text-\[\#172554\],
 .dark-theme .text-slate-900,
 .dark-theme .text-slate-800 {
-  color: #f1f5f9 !important;
+  color: #f8fafc !important;
 }
 
 .dark-theme .text-slate-700,
@@ -45,16 +47,16 @@
 .dark-theme .border-slate-200,
 .dark-theme .border-slate-200\/80,
 .dark-theme .border-slate-100 {
-  border-color: #334155 !important;
+  border-color: #1f2937 !important;
 }
 
 .dark-theme .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #1e293b !important;
+  border-color: #1f2937 !important;
 }
 
 .dark-theme .hover\:bg-blue-50\/60:hover,
 .dark-theme .hover\:bg-blue-50:hover {
-  background-color: rgba(37, 99, 235, 0.16) !important;
+  background-color: rgba(37, 99, 235, 0.14) !important;
 }
 
 .dark-theme input,
