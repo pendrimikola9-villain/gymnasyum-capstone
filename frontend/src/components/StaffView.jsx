@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
+import OperationalCalendar from './OperationalCalendar';
 
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
@@ -61,7 +62,13 @@ function formatElapsedTimer(totalSeconds) {
   return `${pad(mins)}:${pad(secs)}`;
 }
 
-export default function StaffView({ activeMenu, activeTab, user: userProp, darkMode = false }) {
+export default function StaffView({
+  activeMenu,
+  activeTab,
+  setActiveMenu,
+  user: userProp,
+  darkMode = false,
+}) {
   const currentTab = activeMenu || activeTab || 'tasks';
 
   const currentUser = useMemo(() => {
@@ -127,6 +134,21 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
   useEffect(() => {
     fetchStaffData();
   }, []);
+
+  const handleOpenTaskFromCalendar = (task) => {
+    setTaskViewTab(task.status === 'completed' ? 'history' : 'active');
+    setTaskRecFilter('all');
+    if (typeof setActiveMenu === 'function') {
+      setActiveMenu('tasks');
+    }
+    setNotice({
+      text: `Membuka jadwal "${task.title}" pada daftar tugas.`,
+      error: false,
+    });
+    setTimeout(() => {
+      document.getElementById(`staff-task-${task.id}`)?.scrollIntoView({ behavior: 'smooth' });
+    }, 120);
+  };
 
   const handleToggleChecklistItem = async (task, item) => {
     const nextChecked = !item.is_checked;
@@ -387,6 +409,16 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
             <X className="w-4 h-4" />
           </button>
         </div>
+      )}
+
+      {/* ==================== TAB BARU: KALENDER JADWAL STAF ==================== */}
+      {currentTab === 'calendar' && (
+        <OperationalCalendar
+          tasks={tasks}
+          role="staff"
+          darkMode={darkMode}
+          onSelectTask={handleOpenTaskFromCalendar}
+        />
       )}
 
       {/* ==================== TAB 2: TO-DO LIST MANDIRI ==================== */}
@@ -786,6 +818,7 @@ export default function StaffView({ activeMenu, activeTab, user: userProp, darkM
 
                 return (
                   <div
+                    id={`staff-task-${task.id}`}
                     key={task.id}
                     className={`${CARD_CLASS} overflow-hidden flex flex-col justify-between`}
                   >

@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
+import OperationalCalendar from './OperationalCalendar';
 
 const AI_SERVICE_URL = import.meta.env.VITE_AI_API_URL || 'http://127.0.0.1:8000';
 const CARD_CLASS =
@@ -45,7 +46,7 @@ function normalizeScale(rec) {
   return 'daily';
 }
 
-export default function AdminView({ activeTab, darkMode = false }) {
+export default function AdminView({ activeTab, setActiveTab, darkMode = false }) {
   const [tasks, setTasks] = useState([]);
   const [staffTodos, setStaffTodos] = useState([]);
   const [todoFreqFilter, setTodoFreqFilter] = useState('all');
@@ -164,6 +165,23 @@ export default function AdminView({ activeTab, darkMode = false }) {
     fetchAllData();
     fetchDsInsights();
   }, []);
+
+  const handleQuickScheduleFromCalendar = (dateKey) => {
+    if (dateKey) {
+      setTaskStart(`${dateKey}T08:00`);
+      setTaskDue(`${dateKey}T09:00`);
+    }
+    if (typeof setActiveTab === 'function') {
+      setActiveTab('manage');
+    }
+    setNotice({
+      text: `Tanggal ${dateKey} dipilih. Lengkapi detail penugasan pada formulir di bawah.`,
+      error: false,
+    });
+    setTimeout(() => {
+      document.getElementById('assign-task-form')?.scrollIntoView({ behavior: 'smooth' });
+    }, 120);
+  };
 
   const handleGenerateAiSummary = async () => {
     setGeneratingAi(true);
@@ -1360,6 +1378,18 @@ export default function AdminView({ activeTab, darkMode = false }) {
         </div>
       )}
 
+      {/* ==================== TAB BARU: KALENDER OPERASIONAL ==================== */}
+      {activeTab === 'calendar' && (
+        <OperationalCalendar
+          tasks={tasks}
+          role="admin"
+          staffs={meta.staffs}
+          darkMode={darkMode}
+          onSelectTask={(task) => setSelectedTask(task)}
+          onQuickSchedule={handleQuickScheduleFromCalendar}
+        />
+      )}
+
       {/* ==================== TAB 2: TEMPLATE (CRUD LENGKAP), KATEGORI, STAF, & PENJADWALAN ==================== */}
       {activeTab === 'manage' && (
         <div className="space-y-6">
@@ -1694,7 +1724,7 @@ export default function AdminView({ activeTab, darkMode = false }) {
             </form>
           </div>
 
-          {/* Katalog Template Checklist Tersedia (Gunakan, Edit, Hapus) */}
+          {/* Katalog Template Checklist Tersedia */}
           <div className={`${CARD_CLASS} p-6 space-y-4`}>
             <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
               <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
@@ -1787,7 +1817,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
 
           {/* Manajemen Kategori Pekerjaan & Data Staf OB */}
           <div className="grid lg:grid-cols-2 gap-6 items-start">
-            {/* Kartu Kelola Kategori Pekerjaan */}
             <div className={`${CARD_CLASS} p-6 space-y-4`}>
               <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
                 <div className="p-2 rounded-xl bg-amber-50 text-[#F59E0B]">
@@ -1849,7 +1878,6 @@ export default function AdminView({ activeTab, darkMode = false }) {
               </div>
             </div>
 
-            {/* Kartu Kelola Data Staf OB */}
             <div className={`${CARD_CLASS} p-6 space-y-4`}>
               <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
                 <div className="p-2 rounded-xl bg-teal-50 text-[#0D9488]">

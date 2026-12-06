@@ -6,6 +6,7 @@ import {
   X,
   ClipboardList,
   CalendarPlus,
+  CalendarDays,
   BarChart3,
   MessageSquare,
   CheckSquare,
@@ -21,35 +22,30 @@ import {
   CheckCircle2,
   Sun,
   Moon,
+  Clock,
 } from 'lucide-react';
 import api from './api';
 import LandingPage from './components/LandingPage';
 import AdminView from './components/AdminView';
 import StaffView from './components/StaffView';
 
-const LIGHT_GRID_STYLE = {
-  backgroundImage:
-    'linear-gradient(to right, rgba(37, 99, 235, 0.065) 1px, transparent 1px), linear-gradient(to bottom, rgba(37, 99, 235, 0.065) 1px, transparent 1px)',
-  backgroundSize: '36px 36px',
-};
-
-const DARK_GRID_STYLE = {
-  backgroundImage:
-    'linear-gradient(to right, rgba(59, 130, 246, 0.10) 1px, transparent 1px), linear-gradient(to bottom, rgba(59, 130, 246, 0.10) 1px, transparent 1px)',
-  backgroundSize: '36px 36px',
-};
-
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => {
     return localStorage.getItem('gymnasyum_theme') === 'dark';
   });
 
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+
   useEffect(() => {
     localStorage.setItem('gymnasyum_theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const toggleDarkMode = () => setDarkMode((prev) => !prev);
-  const gridBgStyle = darkMode ? DARK_GRID_STYLE : LIGHT_GRID_STYLE;
 
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('gymnasyum_user');
@@ -140,11 +136,10 @@ export default function App() {
     return (
       <div
         className={`min-h-screen flex items-center justify-center p-4 sm:p-6 transition-colors duration-300 ${
-          darkMode ? 'dark-theme bg-slate-950' : 'bg-[#EEF4FB]'
+          darkMode ? 'dark-theme bg-[#0B1120]' : 'bg-[#F4F7FB]'
         }`}
-        style={gridBgStyle}
       >
-        <div className="max-w-5xl w-full grid lg:grid-cols-12 rounded-3xl overflow-hidden bg-white border border-blue-200/90 shadow-[0_12px_40px_rgba(23,37,84,0.10)]">
+        <div className="max-w-5xl w-full grid lg:grid-cols-12 rounded-3xl overflow-hidden bg-white border border-slate-200 shadow-[0_12px_40px_rgba(15,23,42,0.08)]">
           {/* Panel Kiri: Navy (#172554) */}
           <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-8 bg-gradient-to-br from-[#172554] to-[#1E3A8A] text-white">
             <div className="space-y-4">
@@ -162,18 +157,18 @@ export default function App() {
                 Panel Kendali Kebersihan & Kesiapan Alat Gym
               </h2>
               <p className="text-xs text-blue-100 leading-relaxed">
-                Masuk atau daftarkan akun operasional untuk mengelola jadwal checklist, mengunggah foto bukti selesai, dan memantau analisis risiko AI.
+                Masuk atau daftarkan akun operasional untuk mengelola jadwal checklist rutin, mengunggah foto bukti selesai, dan memantau analisis risiko AI.
               </p>
             </div>
 
-            <div className="my-6 rounded-2xl bg-white/10 border border-white/15 p-5 space-y-3">
+            <div className="my-6 rounded-2xl bg-white/10 p-5 space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-teal-300">
                 Keunggulan Sistem
               </p>
               <div className="space-y-2.5 text-xs text-blue-50">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-teal-300 shrink-0" />
-                  <span>Menu sidebar kiri rapi & ramah layar ponsel</span>
+                  <span>Penjadwalan rutin harian, mingguan & bulanan otomatis</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-teal-300 shrink-0" />
@@ -206,13 +201,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={toggleDarkMode}
-                  title={darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
-                  className="p-2 rounded-xl border border-blue-200 bg-[#F4F8FD] text-slate-600 hover:text-[#2563EB] transition"
+                  title={darkMode ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+                  className="p-2 rounded-full bg-[#F4F8FD] text-slate-600 hover:text-[#2563EB] transition"
                 >
                   {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
                 </button>
 
-                <div className="inline-flex p-1 rounded-xl bg-[#EEF4FB] border border-blue-200/80 text-xs font-semibold">
+                <div className="inline-flex p-1 rounded-xl bg-[#F4F7FB] text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => {
@@ -397,12 +392,14 @@ export default function App() {
     user.role === 'admin'
       ? [
           { id: 'monitoring', label: 'Dasbor Monitoring & AI', icon: ClipboardList },
+          { id: 'calendar', label: 'Kalender Operasional', icon: CalendarDays },
           { id: 'manage', label: 'Template & Penjadwalan', icon: CalendarPlus },
           { id: 'analytics', label: 'Analisis Keterlambatan', icon: BarChart3 },
           { id: 'feedbacks', label: 'Kotak Masukan', icon: MessageSquare },
         ]
       : [
           { id: 'tasks', label: 'Tugas Wajib Harian', icon: CheckSquare },
+          { id: 'calendar', label: 'Kalender Jadwal', icon: CalendarDays },
           { id: 'todos', label: 'To-Do List Mandiri', icon: ListTodo },
           { id: 'feedback', label: 'Kirim Masukan', icon: MessageSquare },
         ];
@@ -414,13 +411,24 @@ export default function App() {
     setSidebarOpen(false);
   };
 
-  // 3. Layout Utama Setelah Login dengan Sakelar Mode Terang / Gelap
+  const formattedClock = currentTime.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const formattedDate = currentTime.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  // 3. Layout Utama Setelah Login
   return (
     <div
       className={`min-h-screen flex transition-colors duration-300 ${
-        darkMode ? 'dark-theme bg-slate-950 text-slate-100' : 'bg-[#EEF4FB] text-slate-900'
+        darkMode ? 'dark-theme bg-[#0B1120] text-slate-100' : 'bg-[#F4F7FB] text-slate-900'
       }`}
-      style={gridBgStyle}
     >
       {sidebarOpen && (
         <div
@@ -431,11 +439,11 @@ export default function App() {
 
       {/* Sidebar Kiri Navy (#172554) */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#172554] text-white flex flex-col shadow-xl transition-transform duration-200 ${
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#172554] text-white flex flex-col shadow-lg transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-blue-900/70">
+        <div className="h-16 px-5 flex items-center justify-between border-b border-blue-900/60">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-[#2563EB] text-white">
               <Dumbbell className="w-4 h-4" />
@@ -450,7 +458,7 @@ export default function App() {
           </button>
         </div>
 
-        <div className="px-5 py-4 border-b border-blue-900/70">
+        <div className="px-5 py-4 border-b border-blue-900/60">
           <p className="text-xs text-blue-300">Masuk sebagai</p>
           <p className="text-sm font-semibold truncate mt-0.5">{user.name}</p>
           <span className="inline-block mt-1.5 text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded bg-blue-900 text-blue-200">
@@ -479,25 +487,7 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-3 border-t border-blue-900/70 space-y-1.5">
-          <button
-            type="button"
-            onClick={toggleDarkMode}
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-blue-100 bg-blue-950/60 hover:bg-blue-900/70 border border-blue-800/70 transition"
-          >
-            <span className="flex items-center gap-3">
-              {darkMode ? (
-                <Sun className="w-4 h-4 text-amber-300" />
-              ) : (
-                <Moon className="w-4 h-4 text-blue-300" />
-              )}
-              <span>{darkMode ? 'Mode Terang' : 'Mode Gelap'}</span>
-            </span>
-            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-blue-900 text-blue-200">
-              {darkMode ? 'On' : 'Off'}
-            </span>
-          </button>
-
+        <div className="p-3 border-t border-blue-900/60">
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-300 hover:bg-red-950/50 hover:text-red-200 transition"
@@ -510,21 +500,40 @@ export default function App() {
 
       {/* Konten Utama */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="lg:hidden bg-white border-b border-blue-200 h-14 px-4 flex items-center justify-between sticky top-0 z-20 shadow-xs">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="p-2 rounded-lg text-slate-700 hover:bg-blue-50"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <span className="font-bold text-sm text-[#172554]">Gymnasyum Monitor</span>
+        {/* Top Bar Terpadu */}
+        <header className="bg-white border-b border-slate-200 h-14 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-lg text-slate-700 hover:bg-blue-50"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-2 text-xs">
+              <Clock className="w-4 h-4 text-[#2563EB] shrink-0" />
+              <span className="font-bold text-[#172554] tabular-nums">{formattedClock}</span>
+              <span className="hidden sm:inline text-slate-400">•</span>
+              <span className="hidden sm:inline text-slate-500">{formattedDate}</span>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={toggleDarkMode}
-            className="p-2 rounded-lg text-slate-700 hover:bg-blue-50"
-            title={darkMode ? 'Mode Terang' : 'Mode Gelap'}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F4F8FD] hover:bg-blue-100/70 text-xs font-semibold text-slate-700 transition"
+            title={darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
           >
-            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <span>Mode Terang</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Mode Gelap</span>
+              </>
+            )}
           </button>
         </header>
 
@@ -532,7 +541,12 @@ export default function App() {
           {user.role === 'admin' ? (
             <AdminView activeTab={adminMenu} setActiveTab={setAdminMenu} darkMode={darkMode} />
           ) : (
-            <StaffView user={user} activeMenu={staffMenu} darkMode={darkMode} />
+            <StaffView
+              user={user}
+              activeMenu={staffMenu}
+              setActiveMenu={setStaffMenu}
+              darkMode={darkMode}
+            />
           )}
         </main>
       </div>
