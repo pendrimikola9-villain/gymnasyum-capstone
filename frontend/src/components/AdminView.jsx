@@ -31,6 +31,9 @@ import {
   Pencil,
   Tag,
   Users,
+  ShieldCheck,
+  UserCheck,
+  Lock,
 } from 'lucide-react';
 import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
@@ -46,11 +49,12 @@ function normalizeScale(rec) {
   return 'daily';
 }
 
-export default function AdminView({ activeTab, setActiveTab, darkMode = false }) {
+export default function AdminView({ user: currentUser, activeTab, setActiveTab, darkMode = false }) {
   const [tasks, setTasks] = useState([]);
   const [staffTodos, setStaffTodos] = useState([]);
   const [todoFreqFilter, setTodoFreqFilter] = useState('all');
   const [meta, setMeta] = useState({ staffs: [], categories: [], templates: [] });
+  const [usersList, setUsersList] = useState([]);
   const [summaryData, setSummaryData] = useState({
     stats: {
       total_tasks: 0,
@@ -96,11 +100,19 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
   const [tplDuration, setTplDuration] = useState(30);
   const [tplItems, setTplItems] = useState(['']);
 
-  // Form Manajemen Kategori & Staf OB
+  // Form Manajemen Kategori
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [newStaffName, setNewStaffName] = useState('');
-  const [newStaffEmail, setNewStaffEmail] = useState('');
-  const [newStaffPassword, setNewStaffPassword] = useState('secret');
+
+  // Form, Modal Pop-Up & Filter Manajemen Akun & Staf
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('all');
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('secret');
+  const [newUserRole, setNewUserRole] = useState('staff');
+  const [resetPwdUserId, setResetPwdUserId] = useState(null);
+  const [resetPwdValue, setResetPwdValue] = useState('');
 
   // Form Penjadwalan Tugas Baru (Skala Harian, Mingguan, Bulanan)
   const [taskTemplate, setTaskTemplate] = useState('');
@@ -114,12 +126,13 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [tasksRes, summaryRes, metaRes, fbRes, todosRes] = await Promise.all([
+      const [tasksRes, summaryRes, metaRes, fbRes, todosRes, usersRes] = await Promise.all([
         api.get('/tasks'),
         api.get('/dashboard/summary'),
         api.get('/meta'),
         api.get('/feedbacks'),
         api.get('/todos'),
+        api.get('/users'),
       ]);
 
       setTasks(tasksRes.data.data || []);
@@ -128,6 +141,7 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
       setMeta(metaPayload);
       setFeedbacks(fbRes.data.data || []);
       setStaffTodos(todosRes.data.data || []);
+      setUsersList(usersRes.data.data || []);
 
       if (!tplCategory && metaPayload.categories.length > 0) {
         setTplCategory(String(metaPayload.categories[0].id));
@@ -349,6 +363,28 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
     return staffTodos.filter((todo) => (todo.frequency || 'daily') === todoFreqFilter);
   }, [staffTodos, todoFreqFilter]);
 
+  const adminUsersCount = useMemo(
+    () => usersList.filter((u) => u.role === 'admin').length,
+    [usersList]
+  );
+
+  const staffUsersCount = useMemo(
+    () => usersList.filter((u) => u.role === 'staff').length,
+    [usersList]
+  );
+
+  const filteredUsers = useMemo(() => {
+    return usersList.filter((u) => {
+      const matchRole = userRoleFilter === 'all' || u.role === userRoleFilter;
+      const q = userSearch.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q);
+      return matchRole && matchSearch;
+    });
+  }, [usersList, userRoleFilter, userSearch]);
+
   const resetFilters = () => {
     setTaskViewMode('active');
     setSearchQuery('');
@@ -500,38 +536,80 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
     }
   };
 
-  // CRUD Staf OB
-  const handleAddStaff = async (e) => {
+  // CRUD Manajemen Akun & Staf
+  const handleCreateUser = async (e) => {
     e.preventDefault();
-    if (!newStaffName.trim() || !newStaffEmail.trim()) return;
+    if (!newUserName.trim() || !newUserEmail.trim()) return;
     try {
-      await api.post('/staffs', {
-        name: newStaffName.trim(),
-        email: newStaffEmail.trim(),
-        password: newStaffPassword || 'secret',
+      await api.post('/users', {
+        name: newUserName.trim(),
+        email: newUserEmail.trim(),
+        password: newUserPassword || 'secret',
+        role: newUserRole,
       });
-      setNewStaffName('');
-      setNewStaffEmail('');
-      setNewStaffPassword('secret');
-      setNotice({ text: 'Akun Staf OB baru berhasil ditambahkan.', error: false });
+      const roleLabel = newUserRole === 'admin' ? 'Admin Pengelola' : 'Staf Operasional (OB)';
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPassword('secret');
+      setNewUserRole('staff');
+      setShowCreateUserModal(false);
+      setNotice({ text: `Akun ${roleLabel} baru berhasil ditambahkan.`, error: false });
       fetchAllData();
     } catch (err) {
       setNotice({
-        text: err.response?.data?.message || 'Gagal menambahkan akun staf.',
+        text: err.response?.data?.message || 'Gagal menambahkan akun baru.',
         error: true,
       });
     }
   };
 
-  const handleDeleteStaff = async (staff) => {
-    if (!window.confirm(`Hapus akun staf "${staff.name}"?`)) return;
+  const handleToggleUserRole = async (targetUser) => {
+    const nextRole = targetUser.role === 'admin' ? 'staff' : 'admin';
+    const label = nextRole === 'admin' ? 'Admin Pengelola' : 'Staf Operasional (OB)';
+    if (!window.confirm(`Ubah peran "${targetUser.name}" menjadi ${label}?`)) return;
     try {
-      await api.delete(`/staffs/${staff.id}`);
-      setNotice({ text: `Akun staf "${staff.name}" berhasil dihapus.`, error: false });
+      await api.patch(`/users/${targetUser.id}`, { role: nextRole });
+      setNotice({
+        text: `Peran "${targetUser.name}" berhasil diubah menjadi ${label}.`,
+        error: false,
+      });
       fetchAllData();
     } catch (err) {
       setNotice({
-        text: err.response?.data?.message || 'Gagal menghapus akun staf.',
+        text: err.response?.data?.message || 'Gagal mengubah peran akun.',
+        error: true,
+      });
+    }
+  };
+
+  const handleSaveResetPassword = async (userId) => {
+    const trimmed = resetPwdValue.trim();
+    if (trimmed.length < 4) {
+      setNotice({ text: 'Kata sandi baru minimal 4 karakter.', error: true });
+      return;
+    }
+    try {
+      await api.patch(`/users/${userId}`, { password: trimmed });
+      setResetPwdUserId(null);
+      setResetPwdValue('');
+      setNotice({ text: 'Kata sandi akun berhasil diperbarui.', error: false });
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal mereset kata sandi.',
+        error: true,
+      });
+    }
+  };
+
+  const handleDeleteUser = async (targetUser) => {
+    if (!window.confirm(`Hapus permanen akun "${targetUser.name}" (${targetUser.email})?`)) return;
+    try {
+      await api.delete(`/users/${targetUser.id}`);
+      setNotice({ text: `Akun "${targetUser.name}" berhasil dihapus.`, error: false });
+      fetchAllData();
+    } catch (err) {
+      setNotice({
+        text: err.response?.data?.message || 'Gagal menghapus akun pengguna.',
         error: true,
       });
     }
@@ -1201,7 +1279,7 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
                               </span>
                               {task.proof_photo_url && (
                                 <span className="inline-flex items-center gap-0.5 text-[#2563EB] font-medium">
-                                  • <ImageIcon className="w-3 h-3" /> Foto Bukti
+                                  <ImageIcon className="w-3 h-3" /> Foto Bukti
                                 </span>
                               )}
                             </div>
@@ -1378,7 +1456,7 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
         </div>
       )}
 
-      {/* ==================== TAB BARU: KALENDER OPERASIONAL ==================== */}
+      {/* ==================== TAB KALENDER OPERASIONAL ==================== */}
       {activeTab === 'calendar' && (
         <OperationalCalendar
           tasks={tasks}
@@ -1390,7 +1468,7 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
         />
       )}
 
-      {/* ==================== TAB 2: TEMPLATE (CRUD LENGKAP), KATEGORI, STAF, & PENJADWALAN ==================== */}
+      {/* ==================== TAB 2: KATEGORI (ATAS), TEMPLATE (CRUD), & PENJADWALAN ==================== */}
       {activeTab === 'manage' && (
         <div className="space-y-6">
           <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
@@ -1403,25 +1481,92 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
                   Manajemen Template & Penjadwalan Tugas
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Kelola template checklist SOP, kategori pekerjaan, data staf OB, dan penugasan jadwal.
+                  Atur kategori pekerjaan, kelola template checklist SOP, dan jadwalkan tugas ke staf.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-              <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
-                {meta.templates.length} Template SOP
-              </span>
               <span className="px-3 py-1 rounded-full bg-amber-50 text-[#D97706] border border-amber-200">
                 {meta.categories.length} Kategori
               </span>
-              <span className="px-3 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200">
-                {meta.staffs.length} Staf Aktif
+              <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
+                {meta.templates.length} Template SOP
               </span>
             </div>
           </div>
 
-          {/* Form Create/Edit Template & Form Penjadwalan Tugas */}
+          {/* BAGIAN ATAS: Kategori Pekerjaan */}
+          <div className={`${CARD_CLASS} p-5 space-y-4`}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-blue-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-50 text-[#F59E0B]">
+                  <Tag className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-base text-[#172554]">
+                    Kategori Pekerjaan ({meta.categories.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Siapkan pengelompokan jenis tugas terlebih dahulu sebelum membuat template SOP.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleAddCategory} className="flex gap-2 w-full lg:w-auto lg:min-w-[380px]">
+                <input
+                  type="text"
+                  placeholder="Nama kategori baru (misal: Perawatan Kolam & Sauna)..."
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm bg-[#F8FAFC]"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition shrink-0"
+                >
+                  <Plus className="w-4 h-4" /> Tambah
+                </button>
+              </form>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {meta.categories.map((cat) => {
+                const isSystem = cat.name.toLowerCase() === 'lainnya / tugas dadakan';
+                return (
+                  <div
+                    key={cat.id}
+                    className="px-3.5 py-2.5 rounded-xl bg-[#F4F8FD] border border-blue-100 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="font-semibold text-slate-800 truncate">{cat.name}</span>
+                    {isSystem ? (
+                      <span
+                        className={`shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                          darkMode
+                            ? 'bg-slate-700 text-slate-200 border border-slate-600'
+                            : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        Bawaan Sistem
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat)}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition shrink-0"
+                        title="Hapus kategori"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* BAGIAN TENGAH: Form Create/Edit Template & Form Penjadwalan Tugas */}
           <div className="grid lg:grid-cols-2 gap-6 items-start">
             <form
               id="template-crud-form"
@@ -1724,7 +1869,7 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
             </form>
           </div>
 
-          {/* Katalog Template Checklist Tersedia */}
+          {/* BAGIAN BAWAH: Katalog Template Checklist Tersedia */}
           <div className={`${CARD_CLASS} p-6 space-y-4`}>
             <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
               <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
@@ -1813,141 +1958,6 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
                 })}
               </div>
             )}
-          </div>
-
-          {/* Manajemen Kategori Pekerjaan & Data Staf OB */}
-          <div className="grid lg:grid-cols-2 gap-6 items-start">
-            <div className={`${CARD_CLASS} p-6 space-y-4`}>
-              <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
-                <div className="p-2 rounded-xl bg-amber-50 text-[#F59E0B]">
-                  <Tag className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-base text-[#172554]">
-                    Kategori Pekerjaan ({meta.categories.length})
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Tambah atau kelola pengelompokan jenis tugas operasional gym.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleAddCategory} className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Nama kategori baru (misal: Perawatan Kolam & Sauna)..."
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm bg-[#F8FAFC]"
-                  required
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition"
-                >
-                  <Plus className="w-4 h-4" /> Tambah
-                </button>
-              </form>
-
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {meta.categories.map((cat) => {
-                  const isSystem = cat.name.toLowerCase() === 'lainnya / tugas dadakan';
-                  return (
-                    <div
-                      key={cat.id}
-                      className="p-3 rounded-xl bg-[#F4F8FD] border border-blue-100 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span className="font-semibold text-slate-800">{cat.name}</span>
-                      {isSystem ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-600">
-                          Bawaan Sistem
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCategory(cat)}
-                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition"
-                          title="Hapus kategori"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className={`${CARD_CLASS} p-6 space-y-4`}>
-              <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3">
-                <div className="p-2 rounded-xl bg-teal-50 text-[#0D9488]">
-                  <Users className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-base text-[#172554]">
-                    Data Staf Operasional / OB ({meta.staffs.length})
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Daftarkan akun staf lapangan yang menerima penugasan checklist.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleAddStaff} className="grid sm:grid-cols-12 gap-2">
-                <input
-                  type="text"
-                  placeholder="Nama lengkap staf..."
-                  value={newStaffName}
-                  onChange={(e) => setNewStaffName(e.target.value)}
-                  className="sm:col-span-4 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-[#F8FAFC]"
-                  required
-                />
-                <input
-                  type="email"
-                  placeholder="Email login staf..."
-                  value={newStaffEmail}
-                  onChange={(e) => setNewStaffEmail(e.target.value)}
-                  className="sm:col-span-4 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-[#F8FAFC]"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Kata sandi"
-                  value={newStaffPassword}
-                  onChange={(e) => setNewStaffPassword(e.target.value)}
-                  className="sm:col-span-2 border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-[#F8FAFC]"
-                  required
-                />
-                <button
-                  type="submit"
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold transition"
-                >
-                  <Plus className="w-4 h-4" /> Staf
-                </button>
-              </form>
-
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {meta.staffs.map((st) => (
-                  <div
-                    key={st.id}
-                    className="p-3 rounded-xl bg-[#F4F8FD] border border-blue-100 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-900">{st.name}</p>
-                      <p className="text-[11px] text-slate-500">{st.email}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteStaff(st)}
-                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition"
-                      title="Hapus akun staf"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -2337,6 +2347,384 @@ export default function AdminView({ activeTab, setActiveTab, darkMode = false })
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ==================== TAB 5: MANAJEMEN AKUN & STAF ==================== */}
+      {activeTab === 'users' && (
+        <div className="space-y-6">
+          <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#2563EB]">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl sm:text-2xl font-bold text-[#172554]">
+                  Manajemen Akun & Staf Operasional
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Pantau seluruh akun pengelola dan staf OB yang terdaftar, tambah karyawan baru, atau ubah peran akses.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setShowCreateUserModal(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold transition shadow-xs"
+              >
+                <Plus className="w-4 h-4" /> Tambah Akun
+              </button>
+              <button
+                type="button"
+                onClick={fetchAllData}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition shadow-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Data
+              </button>
+            </div>
+          </div>
+
+          {/* 3 Kartu Ringkasan Akun */}
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div className={`${CARD_CLASS} overflow-hidden`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#2563EB] to-blue-400" />
+              <div className="p-5">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>Total Akun Terdaftar</span>
+                  <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
+                    <Users className="w-4 h-4" />
+                  </div>
+                </div>
+                <p className="text-3xl font-extrabold text-[#172554] mt-2">{usersList.length}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Seluruh pengelola & karyawan aktif dalam sistem
+                </p>
+              </div>
+            </div>
+
+            <div className={`${CARD_CLASS} overflow-hidden`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#172554] to-indigo-500" />
+              <div className="p-5">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>Admin Pengelola</span>
+                  <div className="p-2 rounded-xl bg-blue-50 text-[#2563EB]">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                </div>
+                <p className="text-3xl font-extrabold text-[#2563EB] mt-2">{adminUsersCount}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Memiliki akses penuh penjadwalan & audit AI
+                </p>
+              </div>
+            </div>
+
+            <div className={`${CARD_CLASS} overflow-hidden`}>
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0D9488] to-teal-400" />
+              <div className="p-5">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>Staf Operasional (OB)</span>
+                  <div className="p-2 rounded-xl bg-teal-50 text-[#0D9488]">
+                    <UserCheck className="w-4 h-4" />
+                  </div>
+                </div>
+                <p className="text-3xl font-extrabold text-[#0D9488] mt-2">{staffUsersCount}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Tersedia otomatis di pilihan jadwal tugas
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Daftar Seluruh Akun Terdaftar */}
+          <div className={`${CARD_CLASS} p-5 space-y-4`}>
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#F4F8FD] border border-blue-200/80 self-start">
+                {[
+                  { id: 'all', label: `Semua Akun (${usersList.length})` },
+                  { id: 'admin', label: `Admin Pengelola (${adminUsersCount})` },
+                  { id: 'staff', label: `Staf OB (${staffUsersCount})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setUserRoleFilter(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                      userRoleFilter === tab.id
+                        ? 'bg-[#2563EB] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-blue-50'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full md:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Cari nama atau email akun..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs bg-[#F8FAFC]"
+                />
+              </div>
+            </div>
+
+            {filteredUsers.length === 0 ? (
+              <p className="text-center text-xs text-slate-500 py-8">
+                Tidak ada akun yang cocok dengan filter pencarian.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-blue-100 text-[11px] uppercase text-slate-500 bg-[#F4F8FD]">
+                      <th className="py-3 px-3 rounded-tl-lg">Nama & Email</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Peran Akses</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Beban Tugas</th>
+                      <th className="py-3 px-2 whitespace-nowrap">Terdaftar Sejak</th>
+                      <th className="py-3 px-3 text-right rounded-tr-lg whitespace-nowrap">Aksi Pengelolaan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredUsers.map((u) => {
+                      const isSelf = Number(u.id) === Number(currentUser?.id);
+                      const isDemoCore = ['admin@gymnasyum.id', 'budi@gymnasyum.id'].includes(
+                        (u.email || '').toLowerCase()
+                      );
+                      const isResettingThis = resetPwdUserId === u.id;
+
+                      return (
+                        <tr key={u.id} className="hover:bg-blue-50/60 transition-colors">
+                          <td className="py-3 px-3 min-w-[200px]">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-slate-900">{u.name}</span>
+                              {isSelf && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-[#2563EB]">
+                                  Akun Anda
+                                </span>
+                              )}
+                              {isDemoCore && !isSelf && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700">
+                                  Akun Demo Utama
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5">{u.email}</p>
+
+                            {isResettingThis && (
+                              <div className="mt-2 flex items-center gap-1.5 max-w-xs">
+                                <input
+                                  type="text"
+                                  placeholder="Kata sandi baru (min. 4)"
+                                  value={resetPwdValue}
+                                  onChange={(e) => setResetPwdValue(e.target.value)}
+                                  className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveResetPassword(u.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#0D9488] text-white text-[11px] font-semibold"
+                                >
+                                  Simpan
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setResetPwdUserId(null);
+                                    setResetPwdValue('');
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-slate-700"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-2 whitespace-nowrap">
+                            {u.role === 'admin' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2563EB] border border-blue-200">
+                                <ShieldCheck className="w-3.5 h-3.5" /> Admin Pengelola
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-teal-50 text-[#0D9488] border border-teal-200">
+                                <UserCheck className="w-3.5 h-3.5" /> Staf OB
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-2 whitespace-nowrap text-slate-600">
+                            {u.role === 'admin' ? (
+                              <span className="text-slate-400">Pengelola Sistem</span>
+                            ) : (
+                              <span className="font-semibold text-slate-800">
+                                {u.total_tasks || 0} tugas terdaftar
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-2 whitespace-nowrap text-slate-500">
+                            {u.created_at ? formatDateTime(u.created_at) : '-'}
+                          </td>
+
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {!isSelf && !isDemoCore && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleUserRole(u)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-[#2563EB] hover:text-white text-[#2563EB] text-[11px] font-semibold transition"
+                                >
+                                  {u.role === 'admin' ? 'Jadikan Staf OB' : 'Jadikan Admin'}
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetPwdUserId(isResettingThis ? null : u.id);
+                                  setResetPwdValue('');
+                                }}
+                                title="Reset kata sandi akun"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-[#F59E0B] hover:text-white text-[#D97706] text-[11px] font-semibold transition"
+                              >
+                                <Lock className="w-3 h-3" /> Sandi
+                              </button>
+
+                              {!isSelf && !isDemoCore && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u)}
+                                  title="Hapus akun pengguna"
+                                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-600 hover:text-white text-red-600 transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Pop-Up Tambah Karyawan / Akun Pengelola */}
+      {showCreateUserModal && (
+        <div
+          onClick={() => setShowCreateUserModal(false)}
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-blue-200"
+          >
+            <div className="h-1.5 w-full bg-gradient-to-r from-[#0D9488] to-teal-400" />
+            <form onSubmit={handleCreateUser} className="p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-[#172554]">
+                    Tambah Akun Karyawan / Pengelola
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Akun Staf OB langsung muncul di pilihan jadwal tugas.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUserModal(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: Siti Rahma (OB)"
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC]"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Alamat Email Login
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="siti@gymnasyum.id"
+                    value={newUserEmail}
+                    onChange={(e) => setNewUserEmail(e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC]"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Kata Sandi Awal
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Minimal 4 karakter"
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC]"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Peran Akun
+                    </label>
+                    <select
+                      value={newUserRole}
+                      onChange={(e) => setNewUserRole(e.target.value)}
+                      className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC]"
+                    >
+                      <option value="staff">Staf Operasional (OB)</option>
+                      <option value="admin">Admin Pengelola</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUserModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold transition shadow-xs"
+                >
+                  <Plus className="w-4 h-4" /> Simpan Akun
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

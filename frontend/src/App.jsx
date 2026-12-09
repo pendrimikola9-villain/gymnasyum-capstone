@@ -11,6 +11,7 @@ import {
   MessageSquare,
   CheckSquare,
   ListTodo,
+  Users,
   ArrowLeft,
   Eye,
   EyeOff,
@@ -265,7 +266,11 @@ export default function App() {
                     onClick={() => selectDemoAccount('admin')}
                     className={`p-3 rounded-xl border text-left transition flex items-center gap-2.5 ${
                       selectedDemoRole === 'admin'
-                        ? 'bg-blue-50 border-[#2563EB] text-[#172554] shadow-xs'
+                        ? darkMode
+                          ? 'bg-blue-950/60 border-blue-500 text-white shadow-xs'
+                          : 'bg-blue-50 border-[#2563EB] text-[#172554] shadow-xs'
+                        : darkMode
+                        ? 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-blue-500'
                         : 'bg-[#F8FAFC] border-slate-200 text-slate-600 hover:border-blue-300'
                     }`}
                   >
@@ -281,7 +286,11 @@ export default function App() {
                     onClick={() => selectDemoAccount('staff')}
                     className={`p-3 rounded-xl border text-left transition flex items-center gap-2.5 ${
                       selectedDemoRole === 'staff'
-                        ? 'bg-teal-50 border-[#0D9488] text-[#172554] shadow-xs'
+                        ? darkMode
+                          ? 'bg-teal-950/60 border-teal-500 text-white shadow-xs'
+                          : 'bg-teal-50 border-[#0D9488] text-[#172554] shadow-xs'
+                        : darkMode
+                        ? 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-teal-500'
                         : 'bg-[#F8FAFC] border-slate-200 text-slate-600 hover:border-teal-300'
                     }`}
                   >
@@ -396,6 +405,7 @@ export default function App() {
           { id: 'manage', label: 'Template & Penjadwalan', icon: CalendarPlus },
           { id: 'analytics', label: 'Analisis Keterlambatan', icon: BarChart3 },
           { id: 'feedbacks', label: 'Kotak Masukan', icon: MessageSquare },
+          { id: 'users', label: 'Manajemen Akun & Staf', icon: Users },
         ]
       : [
           { id: 'tasks', label: 'Tugas Wajib Harian', icon: CheckSquare },
@@ -437,13 +447,13 @@ export default function App() {
         />
       )}
 
-      {/* Sidebar Kiri Navy (#172554) */}
+      {/* Sidebar Kiri Navy (#172554) — Sticky Sepanjang Tinggi Layar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#172554] text-white flex flex-col shadow-lg transition-transform duration-200 ${
+        className={`fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:h-screen shrink-0 z-40 w-64 bg-[#172554] text-white flex flex-col shadow-lg transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-blue-900/60">
+        <div className="h-16 px-5 shrink-0 flex items-center justify-between border-b border-blue-900/60">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-[#2563EB] text-white">
               <Dumbbell className="w-4 h-4" />
@@ -458,7 +468,7 @@ export default function App() {
           </button>
         </div>
 
-        <div className="px-5 py-4 border-b border-blue-900/60">
+        <div className="px-5 py-4 shrink-0 border-b border-blue-900/60">
           <p className="text-xs text-blue-300">Masuk sebagai</p>
           <p className="text-sm font-semibold truncate mt-0.5">{user.name}</p>
           <span className="inline-block mt-1.5 text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded bg-blue-900 text-blue-200">
@@ -466,7 +476,7 @@ export default function App() {
           </span>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {menus.map((item) => {
             const Icon = item.icon;
             const isActive = activeMenu === item.id;
@@ -487,7 +497,7 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-3 border-t border-blue-900/60">
+        <div className="p-3 shrink-0 border-t border-blue-900/60 bg-[#172554]">
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-300 hover:bg-red-950/50 hover:text-red-200 transition"
@@ -539,7 +549,12 @@ export default function App() {
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
           {user.role === 'admin' ? (
-            <AdminView activeTab={adminMenu} setActiveTab={setAdminMenu} darkMode={darkMode} />
+            <AdminView
+              user={user}
+              activeTab={adminMenu}
+              setActiveTab={setAdminMenu}
+              darkMode={darkMode}
+            />
           ) : (
             <StaffView
               user={user}

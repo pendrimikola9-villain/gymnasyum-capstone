@@ -2,14 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Palet Bersih saat Mode Gelap Aktif */
+/* Palet Bersih & Kontras Tinggi saat Mode Gelap Aktif */
 .dark-theme {
   color-scheme: dark;
 }
 
 .dark-theme .bg-white,
 .dark-theme .bg-white\/95,
-.dark-theme .bg-white\/90 {
+.dark-theme .bg-white\/90,
+.dark-theme .bg-white\/80 {
   background-color: #111827 !important;
 }
 
@@ -19,10 +20,71 @@
 }
 
 .dark-theme .bg-\[\#F4F8FD\],
-.dark-theme .bg-\[\#F8FAFC\] {
+.dark-theme .bg-\[\#F8FAFC\],
+.dark-theme .bg-slate-50,
+.dark-theme .bg-slate-50\/80,
+.dark-theme .bg-slate-100,
+.dark-theme .bg-slate-100\/80,
+.dark-theme .bg-slate-200 {
   background-color: #1e293b !important;
 }
 
+.dark-theme .bg-slate-200\/70,
+.dark-theme .bg-slate-200\/80 {
+  background-color: #334155 !important;
+}
+
+/* Penyesuaian Seluruh Kotak & Badge Pastel agar Nyaman Dibaca di Mode Gelap */
+.dark-theme .bg-blue-50,
+.dark-theme .bg-blue-50\/30,
+.dark-theme .bg-blue-50\/40,
+.dark-theme .bg-blue-50\/50,
+.dark-theme .bg-blue-50\/60,
+.dark-theme .bg-blue-50\/70,
+.dark-theme .bg-blue-50\/80,
+.dark-theme .bg-blue-100 {
+  background-color: rgba(37, 99, 235, 0.2) !important;
+}
+
+.dark-theme .bg-teal-50,
+.dark-theme .bg-teal-50\/30,
+.dark-theme .bg-teal-50\/40,
+.dark-theme .bg-teal-50\/50,
+.dark-theme .bg-teal-50\/60,
+.dark-theme .bg-teal-50\/70,
+.dark-theme .bg-teal-50\/80,
+.dark-theme .bg-teal-50\/90,
+.dark-theme .bg-teal-100,
+.dark-theme .bg-emerald-50,
+.dark-theme .bg-emerald-50\/80,
+.dark-theme .bg-emerald-100 {
+  background-color: rgba(13, 148, 136, 0.22) !important;
+}
+
+.dark-theme .bg-amber-50,
+.dark-theme .bg-amber-50\/40,
+.dark-theme .bg-amber-50\/50,
+.dark-theme .bg-amber-50\/60,
+.dark-theme .bg-amber-50\/70,
+.dark-theme .bg-amber-50\/80,
+.dark-theme .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.2) !important;
+}
+
+.dark-theme .bg-red-50,
+.dark-theme .bg-red-50\/50,
+.dark-theme .bg-red-50\/80,
+.dark-theme .bg-red-100 {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+}
+
+.dark-theme .bg-purple-50,
+.dark-theme .bg-purple-50\/80,
+.dark-theme .bg-purple-100 {
+  background-color: rgba(168, 85, 247, 0.2) !important;
+}
+
+/* Warna Teks & Aksen di Mode Gelap */
 .dark-theme .text-\[\#172554\],
 .dark-theme .text-slate-900,
 .dark-theme .text-slate-800 {
@@ -39,6 +101,33 @@
   color: #94a3b8 !important;
 }
 
+.dark-theme .text-\[\#2563EB\],
+.dark-theme .text-blue-700 {
+  color: #93c5fd !important;
+}
+
+.dark-theme .text-\[\#0D9488\],
+.dark-theme .text-teal-700 {
+  color: #5eead4 !important;
+}
+
+.dark-theme .text-\[\#D97706\],
+.dark-theme .text-\[\#F59E0B\],
+.dark-theme .text-amber-700,
+.dark-theme .text-amber-800 {
+  color: #fcd34d !important;
+}
+
+.dark-theme .text-red-700,
+.dark-theme .text-red-600 {
+  color: #fca5a5 !important;
+}
+
+.dark-theme .text-purple-700 {
+  color: #d8b4fe !important;
+}
+
+/* Warna Garis Tepi (Border) di Mode Gelap */
 .dark-theme .border-blue-200,
 .dark-theme .border-blue-200\/90,
 .dark-theme .border-blue-200\/80,
@@ -47,22 +136,39 @@
 .dark-theme .border-slate-200,
 .dark-theme .border-slate-200\/80,
 .dark-theme .border-slate-100 {
-  border-color: #1f2937 !important;
+  border-color: #334155 !important;
+}
+
+.dark-theme .border-teal-200 {
+  border-color: rgba(45, 212, 191, 0.35) !important;
+}
+
+.dark-theme .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+.dark-theme .border-red-200 {
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+
+.dark-theme .border-purple-200 {
+  border-color: rgba(192, 132, 252, 0.35) !important;
 }
 
 .dark-theme .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #1f2937 !important;
+  border-color: #334155 !important;
 }
 
 .dark-theme .hover\:bg-blue-50\/60:hover,
-.dark-theme .hover\:bg-blue-50:hover {
+.dark-theme .hover\:bg-blue-50:hover,
+.dark-theme tr:hover {
   background-color: rgba(37, 99, 235, 0.14) !important;
 }
 
 .dark-theme input,
 .dark-theme select,
 .dark-theme textarea {
-  background-color: #1e293b !important;
+  background-color: #0f172a !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
 }
