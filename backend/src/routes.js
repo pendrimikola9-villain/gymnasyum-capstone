@@ -14,7 +14,7 @@ const router = express.Router();
 const AI_URL = process.env.AI_API_URL || process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
 const JWT_SECRET = process.env.JWT_SECRET || 'gymnasyum_secret_key_2026';
 
-// Otomatis pastikan akun demo, kategori Lainnya, kolom frekuensi To-Do, dan kolom siklus Tugas tersedia
+// Otomatis pastikan akun demo, kategori Lainnya, dan kolom tambahan tersedia
 async function ensureDemoUsersAndDefaults() {
   try {
     const hashedPassword = await bcrypt.hash('secret', 10);
@@ -72,7 +72,15 @@ async function ensureDemoUsersAndDefaults() {
     }
 
     await pool.query(
+      'ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()'
+    );
+
+    await pool.query(
       "ALTER TABLE staff_todos ADD COLUMN IF NOT EXISTS frequency VARCHAR(20) DEFAULT 'daily'"
+    );
+
+    await pool.query(
+      'ALTER TABLE staff_todos ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()'
     );
 
     await pool.query(
@@ -84,6 +92,32 @@ async function ensureDemoUsersAndDefaults() {
 }
 
 ensureDemoUsersAndDefaults();
+
+// Helper: Reset otomatis catatan mandiri (staff_todos) yang sudah lewat periode hari/minggu/bulan (WITA)
+async function autoResetExpiredTodos() {
+  await pool.query(
+    'ALTER TABLE staff_todos ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()'
+  );
+
+  await pool.query(`
+    UPDATE staff_todos
+    SET is_done = FALSE, updated_at = NOW()
+    WHERE is_done = TRUE
+      AND (
+        (COALESCE(frequency, 'daily') = 'daily'
+          AND (COALESCE(updated_at, created_at) AT TIME ZONE 'Asia/Makassar')::date
+              < (NOW() AT TIME ZONE 'Asia/Makassar')::date)
+        OR
+        (frequency = 'weekly'
+          AND DATE_TRUNC('week', COALESCE(updated_at, created_at) AT TIME ZONE 'Asia/Makassar')
+              < DATE_TRUNC('week', NOW() AT TIME ZONE 'Asia/Makassar'))
+        OR
+        (frequency = 'monthly'
+          AND DATE_TRUNC('month', COALESCE(updated_at, created_at) AT TIME ZONE 'Asia/Makassar')
+              < DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Makassar'))
+      )
+  `);
+}
 
 // Helper: Hitung tanggal siklus berikutnya untuk tugas rutin (Harian / Mingguan / Bulanan)
 function getNextCycleDates(scheduledStart, dueAt, recurrence) {
@@ -396,6 +430,146 @@ router.delete('/staffs/:id', authenticateToken, authorizeAdmin, async (req, res)
   }
 });
 
+// 2D. ADMIN: MANAJEMEN SELURUH AKUN PENGGUNA (ADMIN PENGELOLA & STAF OB)
+router.get('/users', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT u.id, u.name, u.email, u.role, u.created_at,
+             COUNT(t.id)::int AS total_tasks
+      FROM users u
+      LEFT JOIN tasks t ON t.assigned_to = u.id
+      GROUP BY u.id
+      ORDER BY CASE WHEN u.role = 'admin' THEN 0 ELSE 1 END, u.id ASC
+    `);
+
+    res.json({ status: 'success', data: result.rows });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.post('/users', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const name = (req.body.name || '').trim();
+    const email = (req.body.email || '').trim().toLowerCase();
+    const password = (req.body.password || 'secret').trim();
+    const role = req.body.role === 'admin' ? 'admin' : 'staff';
+
+    if (!name || !email) {
+      return res.status(400).json({ status: 'fail', message: 'Nama lengkap dan email wajib diisi.' });
+    }
+    if (password.length < 4) {
+      return res.status(400).json({ status: 'fail', message: 'Kata sandi minimal 4 karakter.' });
+    }
+
+    const exists = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
+    if (exists.rowCount > 0) {
+      return res.status(409).json({ status: 'fail', message: 'Email tersebut sudah terdaftar.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const created = await pool.query(
+      'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, name, email, role, created_at',
+      [name, email, passwordHash, role]
+    );
+
+    res.status(201).json({ status: 'success', data: created.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.patch('/users/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const existingRes = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+    if (existingRes.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Akun pengguna tidak ditemukan.' });
+    }
+
+    const targetUser = existingRes.rows[0];
+    const nextName = req.body.name !== undefined ? String(req.body.name).trim() : targetUser.name;
+    const nextRole =
+      req.body.role !== undefined
+        ? req.body.role === 'admin'
+          ? 'admin'
+          : 'staff'
+        : targetUser.role;
+    const newPassword = req.body.password ? String(req.body.password).trim() : '';
+
+    if (!nextName) {
+      return res.status(400).json({ status: 'fail', message: 'Nama pengguna tidak boleh kosong.' });
+    }
+
+    if (Number(id) === Number(req.user.id) && nextRole !== 'admin') {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Anda tidak dapat mengubah peran akun Admin yang sedang digunakan login.',
+      });
+    }
+
+    if (newPassword) {
+      if (newPassword.length < 4) {
+        return res.status(400).json({ status: 'fail', message: 'Kata sandi baru minimal 4 karakter.' });
+      }
+      const passwordHash = await bcrypt.hash(newPassword, 10);
+      const updated = await pool.query(
+        'UPDATE users SET name = $1, role = $2, password_hash = $3 WHERE id = $4 RETURNING id, name, email, role, created_at',
+        [nextName, nextRole, passwordHash, id]
+      );
+      return res.json({ status: 'success', data: updated.rows[0] });
+    }
+
+    const updated = await pool.query(
+      'UPDATE users SET name = $1, role = $2 WHERE id = $3 RETURNING id, name, email, role, created_at',
+      [nextName, nextRole, id]
+    );
+    res.json({ status: 'success', data: updated.rows[0] });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+router.delete('/users/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (Number(id) === Number(req.user.id)) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Akun yang sedang dipakai login tidak dapat dihapus.',
+      });
+    }
+
+    const checkUser = await pool.query('SELECT email FROM users WHERE id = $1', [id]);
+    if (checkUser.rowCount === 0) {
+      return res.status(404).json({ status: 'fail', message: 'Akun pengguna tidak ditemukan.' });
+    }
+
+    if (['admin@gymnasyum.id', 'budi@gymnasyum.id'].includes(checkUser.rows[0].email.toLowerCase())) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Akun demo utama sistem tidak dapat dihapus.',
+      });
+    }
+
+    const taskCheck = await pool.query('SELECT id FROM tasks WHERE assigned_to = $1 LIMIT 1', [id]);
+    if (taskCheck.rowCount > 0) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Akun ini memiliki riwayat penugasan checklist sehingga tidak dapat dihapus.',
+      });
+    }
+
+    await pool.query('DELETE FROM staff_todos WHERE user_id = $1', [id]);
+    await pool.query('DELETE FROM users WHERE id = $1', [id]);
+
+    res.json({ status: 'success', message: 'Akun pengguna berhasil dihapus.' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
 // 3. ADMIN: BUAT, UBAH (EDIT), & HAPUS TEMPLATE CHECKLIST DINAMIS
 router.post('/templates', authenticateToken, authorizeAdmin, validateBody(createTemplateSchema), async (req, res) => {
   const client = await pool.connect();
@@ -483,7 +657,6 @@ router.delete('/templates/:id', authenticateToken, authorizeAdmin, async (req, r
       });
     }
 
-    // Lepaskan referensi pada riwayat tugas lama agar riwayat tetap tersimpan aman
     await client.query('UPDATE tasks SET template_id = NULL WHERE template_id = $1', [id]);
     await client.query('DELETE FROM checklist_template_items WHERE template_id = $1', [id]);
     await client.query('DELETE FROM checklist_templates WHERE id = $1', [id]);
@@ -864,9 +1037,11 @@ router.post('/dashboard/ai-summary', authenticateToken, authorizeAdmin, async (r
   }
 });
 
-// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI
+// 10. STAF (OB) & ADMIN: TO-DO LIST MANDIRI (DENGAN AUTO-RESET HARIAN/MINGGUAN/BULANAN)
 router.get('/todos', authenticateToken, async (req, res) => {
   try {
+    await autoResetExpiredTodos();
+
     if (req.user.role === 'admin') {
       const result = await pool.query(`
         SELECT st.*, COALESCE(st.frequency, 'daily') AS frequency, u.name AS staff_name, u.email AS staff_email
@@ -898,7 +1073,7 @@ router.post('/todos', authenticateToken, async (req, res) => {
     }
 
     const result = await pool.query(
-      'INSERT INTO staff_todos (user_id, title, frequency, is_done) VALUES ($1, $2, $3, false) RETURNING *',
+      'INSERT INTO staff_todos (user_id, title, frequency, is_done, updated_at) VALUES ($1, $2, $3, false, NOW()) RETURNING *',
       [req.user.id, title, frequency]
     );
     res.status(201).json({ status: 'success', data: result.rows[0] });
@@ -910,7 +1085,7 @@ router.post('/todos', authenticateToken, async (req, res) => {
 router.patch('/todos/:id', authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      'UPDATE staff_todos SET is_done = $1 WHERE id = $2 AND user_id = $3 RETURNING *',
+      'UPDATE staff_todos SET is_done = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3 RETURNING *',
       [Boolean(req.body.is_done), req.params.id, req.user.id]
     );
     if (result.rowCount === 0) {

@@ -14,6 +14,7 @@ import {
   Timer,
   X,
   RefreshCw,
+  RotateCcw,
   History,
 } from 'lucide-react';
 import api from '../api';
@@ -273,6 +274,24 @@ export default function StaffView({
     }
   };
 
+  const handleResetCompletedTodos = async () => {
+    const completedItems = todos.filter((t) => t.is_done);
+    if (completedItems.length === 0) return;
+
+    try {
+      await Promise.all(
+        completedItems.map((item) => api.patch(`/todos/${item.id}`, { is_done: false }))
+      );
+      setNotice({
+        text: `${completedItems.length} catatan mandiri berhasil di-reset kembali ke status aktif.`,
+        error: false,
+      });
+      fetchStaffData();
+    } catch {
+      setNotice({ text: 'Gagal melakukan reset catatan mandiri.', error: true });
+    }
+  };
+
   const handleSendFeedback = async (e) => {
     e.preventDefault();
     if (!feedbackMessage.trim()) return;
@@ -434,17 +453,28 @@ export default function StaffView({
                   Catatan Tugas Mandiri (To-Do List)
                 </h1>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {todos.length - completedTodosCount} aktif • {completedTodosCount} selesai dikerjakan
+                  {todos.length - completedTodosCount} aktif • {completedTodosCount} selesai • Auto-reset otomatis sesuai skala Harian/Mingguan/Bulanan
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={fetchStaffData}
-              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Catatan
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {completedTodosCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetCompletedTodos}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-teal-50 border border-teal-200 text-[#0D9488] text-xs font-semibold hover:bg-[#0D9488] hover:text-white transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Selesai ({completedTodosCount})
+                </button>
+              )}
+              <button
+                onClick={fetchStaffData}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Catatan
+              </button>
+            </div>
           </div>
 
           <div className={`${CARD_CLASS} p-5 sm:p-6 space-y-5`}>
