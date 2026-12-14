@@ -17,6 +17,8 @@ import {
   X,
   Camera,
   ClipboardCheck,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import api from '../api';
 
@@ -99,6 +101,13 @@ const HOLOGRAM_MODULES = [
 ];
 
 export default function LandingPage({ onEnterLogin }) {
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const saved = localStorage.getItem('theme') || localStorage.getItem('gymnasyum_theme');
+    if (saved) return saved === 'dark';
+    return document.documentElement.classList.contains('dark');
+  });
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [detailCard, setDetailCard] = useState(null);
@@ -109,6 +118,18 @@ export default function LandingPage({ onEnterLogin }) {
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [feedbackAlert, setFeedbackAlert] = useState({ text: '', error: false });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const nextTheme = isDark ? 'dark' : 'light';
+    localStorage.setItem('theme', nextTheme);
+    localStorage.setItem('gymnasyum_theme', nextTheme);
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDark]);
 
   const total = HOLOGRAM_MODULES.length;
 
@@ -134,10 +155,25 @@ export default function LandingPage({ onEnterLogin }) {
   const simProgress = Math.round((checkedCount / demoChecks.length) * 100);
   const simRisk =
     checkedCount === 3
-      ? { label: 'On Track', cls: 'bg-teal-50 text-[#0D9488] border-teal-200' }
+      ? {
+          label: 'On Track',
+          cls: isDark
+            ? 'bg-teal-950/70 text-teal-300 border-teal-700/60'
+            : 'bg-teal-50 text-[#0D9488] border-teal-200',
+        }
       : checkedCount === 2
-      ? { label: 'Need Attention', cls: 'bg-amber-50 text-[#F59E0B] border-amber-200' }
-      : { label: 'At Risk', cls: 'bg-red-50 text-red-700 border-red-200' };
+      ? {
+          label: 'Need Attention',
+          cls: isDark
+            ? 'bg-amber-950/70 text-amber-300 border-amber-700/60'
+            : 'bg-amber-50 text-[#F59E0B] border-amber-200',
+        }
+      : {
+          label: 'At Risk',
+          cls: isDark
+            ? 'bg-red-950/70 text-red-300 border-red-700/60'
+            : 'bg-red-50 text-red-700 border-red-200',
+        };
 
   const handleSubmitFeedback = async (e) => {
     e.preventDefault();
@@ -167,15 +203,18 @@ export default function LandingPage({ onEnterLogin }) {
 
   return (
     <div
-      className="min-h-screen bg-[#EEF4FB] text-slate-800 flex flex-col relative overflow-x-hidden"
-      style={{
-        backgroundImage:
-          'linear-gradient(to right, rgba(37, 99, 235, 0.065) 1px, transparent 1px), linear-gradient(to bottom, rgba(37, 99, 235, 0.065) 1px, transparent 1px)',
-        backgroundSize: '36px 36px',
-      }}
+      className={`min-h-screen flex flex-col relative overflow-x-hidden transition-colors duration-300 ${
+        isDark ? 'bg-[#0F172A] text-slate-100' : 'bg-[#EEF4FB] text-slate-800'
+      }`}
     >
       {/* Ambient Glow Lembut Biru & Teal di Bagian Atas + Belakang Hologram */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[760px] bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.14),rgba(13,148,136,0.06)_45%,transparent_75%)]" />
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[760px] ${
+          isDark
+            ? 'bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.20),rgba(13,148,136,0.08)_45%,transparent_75%)]'
+            : 'bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.14),rgba(13,148,136,0.06)_45%,transparent_75%)]'
+        }`}
+      />
 
       {/* Navbar Navy (#172554) */}
       <header className="sticky top-0 z-30 bg-[#172554] text-white shadow-sm border-b border-blue-900">
@@ -199,41 +238,73 @@ export default function LandingPage({ onEnterLogin }) {
             <a href="#masukan" className="hover:text-white transition">Kotak Masukan</a>
           </nav>
 
-          <button
-            onClick={onEnterLogin}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
-          >
-            Masuk / Daftar <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsDark((prev) => !prev)}
+              aria-label={isDark ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'}
+              title={isDark ? 'Mode Terang' : 'Mode Gelap'}
+              className="p-2 rounded-xl bg-blue-950/70 hover:bg-blue-900 text-blue-100 hover:text-white border border-blue-800/80 transition cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <span className="h-5 w-px bg-blue-800/80" aria-hidden="true" />
+
+            <button
+              onClick={onEnterLogin}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer"
+            >
+              Masuk / Daftar <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Hero Section */}
       <section className="relative z-10 pt-12 sm:pt-16 pb-6 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto text-center space-y-5">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/90 border border-blue-200 text-[#2563EB] text-xs font-semibold shadow-2xs">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold shadow-2xs ${
+              isDark
+                ? 'bg-[#1E293B] border-blue-800/70 text-blue-300'
+                : 'bg-white/90 border-blue-200 text-[#2563EB]'
+            }`}
+          >
             <Sparkles className="w-3.5 h-3.5" /> Sistem Monitoring Operasional & Checklist Harian
           </span>
 
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-[#172554]">
+          <h1
+            className={`text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight ${
+              isDark ? 'text-white' : 'text-[#172554]'
+            }`}
+          >
             Pastikan Kebersihan & Kesiapan Alat{' '}
-            <span className="text-[#2563EB]">Gymnasyum</span> Terpantau Real-Time
+            <span className={isDark ? 'text-blue-400' : 'text-[#2563EB]'}>Gymnasyum</span> Terpantau Real-Time
           </h1>
 
-          <p className="max-w-2xl mx-auto text-sm sm:text-base text-slate-600 leading-relaxed">
+          <p
+            className={`max-w-2xl mx-auto text-sm sm:text-base leading-relaxed ${
+              isDark ? 'text-slate-300' : 'text-slate-600'
+            }`}
+          >
             Platform penjadwalan checklist staf operasional (OB), verifikasi foto bukti penyelesaian tugas, deteksi dini keterlambatan berbasis AI, serta ringkasan harian otomatis bagi pengelola gym.
           </p>
 
           <div className="pt-1 flex flex-wrap justify-center gap-3">
             <button
               onClick={onEnterLogin}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-600/25 transition transform hover:-translate-y-0.5"
+              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-600/25 transition transform hover:-translate-y-0.5 cursor-pointer"
             >
               Mulai Gunakan Aplikasi <ArrowRight className="w-4 h-4" />
             </button>
             <a
               href="#simulasi"
-              className="px-6 py-3 rounded-xl bg-white hover:bg-blue-50/70 text-[#172554] font-semibold text-sm border border-blue-200 transition shadow-2xs"
+              className={`px-6 py-3 rounded-xl font-semibold text-sm border transition shadow-2xs ${
+                isDark
+                  ? 'bg-[#1E293B] hover:bg-slate-800 text-slate-100 border-slate-700'
+                  : 'bg-white hover:bg-blue-50/70 text-[#172554] border-blue-200'
+              }`}
             >
               Coba Simulasi Interaktif
             </a>
@@ -249,7 +320,13 @@ export default function LandingPage({ onEnterLogin }) {
         className="relative z-10 py-8 sm:py-12 px-4 sm:px-6"
       >
         {/* Pendar Cahaya Proyeksi Hologram di Belakang Kartu Utama */}
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] sm:w-[680px] h-[240px] rounded-full bg-gradient-to-r from-[#2563EB]/20 via-[#0D9488]/15 to-[#2563EB]/20 blur-3xl" />
+        <div
+          className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] sm:w-[680px] h-[240px] rounded-full blur-3xl ${
+            isDark
+              ? 'bg-gradient-to-r from-[#2563EB]/25 via-[#0D9488]/15 to-[#2563EB]/25'
+              : 'bg-gradient-to-r from-[#2563EB]/20 via-[#0D9488]/15 to-[#2563EB]/20'
+          }`}
+        />
 
         <div className="relative max-w-6xl mx-auto">
           {/* Panggung 5 Kartu 3D dengan Kedalaman Rapi */}
@@ -315,16 +392,30 @@ export default function LandingPage({ onEnterLogin }) {
                     transition:
                       'transform 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms ease, filter 500ms ease, box-shadow 500ms ease',
                   }}
-                  className={`${isOuter ? 'hidden lg:block' : 'block'} absolute w-[92%] sm:w-[540px] md:w-[600px] rounded-3xl bg-white p-6 sm:p-8 cursor-pointer select-none ${
-                    isCenter
-                      ? 'border-2 border-[#2563EB] shadow-[0_24px_60px_rgba(37,99,235,0.18)]'
-                      : 'border border-blue-200/80 shadow-md hover:opacity-90'
+                  className={`${isOuter ? 'hidden lg:block' : 'block'} absolute w-[92%] sm:w-[540px] md:w-[600px] rounded-3xl p-6 sm:p-8 cursor-pointer select-none ${
+                    isDark
+                      ? isCenter
+                        ? 'bg-[#1E293B] border-2 border-[#3B82F6] shadow-[0_24px_60px_rgba(37,99,235,0.28)]'
+                        : 'bg-[#1E293B] border border-slate-700/90 shadow-md hover:opacity-90'
+                      : isCenter
+                      ? 'bg-white border-2 border-[#2563EB] shadow-[0_24px_60px_rgba(37,99,235,0.18)]'
+                      : 'bg-white border border-blue-200/80 shadow-md hover:opacity-90'
                   }`}
                 >
                   <div className="flex items-center gap-5 sm:gap-7">
                     {/* Kotak Ikon Kiri dengan Lencana Pill */}
-                    <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl bg-gradient-to-br from-blue-50 to-teal-50/70 border border-blue-100 flex flex-col items-center justify-center shrink-0 px-2">
-                      <Icon className="w-9 h-9 sm:w-11 sm:h-11 text-[#2563EB] stroke-[2]" />
+                    <div
+                      className={`w-24 h-24 sm:w-32 sm:h-32 rounded-2xl border flex flex-col items-center justify-center shrink-0 px-2 ${
+                        isDark
+                          ? 'bg-gradient-to-br from-blue-950/90 to-slate-900 border-blue-800/60'
+                          : 'bg-gradient-to-br from-blue-50 to-teal-50/70 border-blue-100'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-9 h-9 sm:w-11 sm:h-11 stroke-[2] ${
+                          isDark ? 'text-blue-400' : 'text-[#2563EB]'
+                        }`}
+                      />
                       <span className="mt-2.5 px-2.5 py-0.5 rounded-md bg-[#2563EB] text-white text-[9px] sm:text-[10px] font-extrabold tracking-wider uppercase shadow-2xs">
                         {mod.pill}
                       </span>
@@ -332,13 +423,25 @@ export default function LandingPage({ onEnterLogin }) {
 
                     {/* Konten Teks Kanan */}
                     <div className="flex-1 min-w-0 text-left space-y-1.5">
-                      <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-[#2563EB] truncate">
+                      <p
+                        className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate ${
+                          isDark ? 'text-blue-400' : 'text-[#2563EB]'
+                        }`}
+                      >
                         {mod.category}
                       </p>
-                      <h2 className="text-lg sm:text-2xl font-extrabold text-[#172554] leading-snug line-clamp-2">
+                      <h2
+                        className={`text-lg sm:text-2xl font-extrabold leading-snug line-clamp-2 ${
+                          isDark ? 'text-white' : 'text-[#172554]'
+                        }`}
+                      >
                         {mod.title}
                       </h2>
-                      <p className="text-xs sm:text-sm text-slate-500 line-clamp-2">
+                      <p
+                        className={`text-xs sm:text-sm line-clamp-2 ${
+                          isDark ? 'text-slate-300' : 'text-slate-500'
+                        }`}
+                      >
                         {mod.subtitle}
                       </p>
                     </div>
@@ -355,7 +458,11 @@ export default function LandingPage({ onEnterLogin }) {
                 type="button"
                 onClick={handlePrev}
                 aria-label="Kartu sebelumnya"
-                className="w-10 h-10 rounded-full bg-white hover:bg-blue-50 border border-blue-200 text-slate-700 hover:text-[#2563EB] flex items-center justify-center shadow-sm transition"
+                className={`w-10 h-10 rounded-full border flex items-center justify-center shadow-sm transition cursor-pointer ${
+                  isDark
+                    ? 'bg-[#1E293B] hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-blue-400'
+                    : 'bg-white hover:bg-blue-50 border-blue-200 text-slate-700 hover:text-[#2563EB]'
+                }`}
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -367,9 +474,11 @@ export default function LandingPage({ onEnterLogin }) {
                     type="button"
                     aria-label={`Pilih modul ${i + 1}`}
                     onClick={() => setActiveIndex(i)}
-                    className={`h-2 rounded-full transition-all duration-300 ${
+                    className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
                       i === activeIndex
                         ? 'w-8 bg-[#2563EB]'
+                        : isDark
+                        ? 'w-2 bg-slate-700 hover:bg-slate-500'
                         : 'w-2 bg-blue-200 hover:bg-blue-400'
                     }`}
                   />
@@ -380,14 +489,22 @@ export default function LandingPage({ onEnterLogin }) {
                 type="button"
                 onClick={handleNext}
                 aria-label="Kartu berikutnya"
-                className="w-10 h-10 rounded-full bg-white hover:bg-blue-50 border border-blue-200 text-slate-700 hover:text-[#2563EB] flex items-center justify-center shadow-sm transition"
+                className={`w-10 h-10 rounded-full border flex items-center justify-center shadow-sm transition cursor-pointer ${
+                  isDark
+                    ? 'bg-[#1E293B] hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-blue-400'
+                    : 'bg-white hover:bg-blue-50 border-blue-200 text-slate-700 hover:text-[#2563EB]'
+                }`}
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500 text-center">
-              Klik <span className="font-semibold text-[#2563EB]">card utama</span> untuk membuka detail modul & standar checklist, atau klik kartu samping untuk memutar
+            <p className={`text-xs text-center ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              Klik{' '}
+              <span className={`font-semibold ${isDark ? 'text-blue-400' : 'text-[#2563EB]'}`}>
+                card utama
+              </span>{' '}
+              untuk membuka detail modul & standar checklist, atau klik kartu samping untuk memutar
             </p>
           </div>
         </div>
@@ -395,31 +512,51 @@ export default function LandingPage({ onEnterLogin }) {
 
       {/* Simulasi Interaktif Checklist & Prediksi Risiko AI */}
       <section id="simulasi" className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white rounded-3xl border border-blue-200/70 shadow-sm p-6 sm:p-8 grid md:grid-cols-12 gap-8 items-center">
+        <div
+          className={`rounded-3xl border shadow-sm p-6 sm:p-8 grid md:grid-cols-12 gap-8 items-center ${
+            isDark
+              ? 'bg-[#1E293B] border-slate-700/80'
+              : 'bg-white border-blue-200/70'
+          }`}
+        >
           <div className="md:col-span-5 space-y-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
+                isDark ? 'text-blue-400' : 'text-[#2563EB]'
+              }`}
+            >
               <Clock className="w-4 h-4" /> Simulasi Interaktif
             </span>
-            <h2 className="text-2xl font-bold text-[#172554]">
+            <h2 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-[#172554]'}`}>
               Coba Checklist & Deteksi Risiko AI
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <p className={`text-xs sm:text-sm leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
               Centang langkah-langkah pekerjaan di samping untuk melihat bagaimana sistem menghitung progres dan memperbarui label risiko secara otomatis.
             </p>
           </div>
 
-          <div className="md:col-span-7 bg-[#F4F8FD] border border-blue-100 rounded-2xl p-5 space-y-4">
+          <div
+            className={`md:col-span-7 border rounded-2xl p-5 space-y-4 ${
+              isDark
+                ? 'bg-[#0F172A]/80 border-slate-700/80'
+                : 'bg-[#F4F8FD] border-blue-100'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-bold text-[#172554]">Sanitasi Sore Area Beban</p>
-                <p className="text-xs text-slate-500">Progres penyelesaian: {simProgress}%</p>
+                <p className={`text-xs font-bold ${isDark ? 'text-white' : 'text-[#172554]'}`}>
+                  Sanitasi Sore Area Beban
+                </p>
+                <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Progres penyelesaian: {simProgress}%
+                </p>
               </div>
               <span className={`px-3 py-1 rounded-full text-xs font-bold border ${simRisk.cls}`}>
                 Status AI: {simRisk.label}
               </span>
             </div>
 
-            <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
               <div
                 className="h-full bg-[#2563EB] transition-all duration-300"
                 style={{ width: `${simProgress}%` }}
@@ -440,14 +577,18 @@ export default function LandingPage({ onEnterLogin }) {
                     next[idx] = !next[idx];
                     setDemoChecks(next);
                   }}
-                  className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left text-xs sm:text-sm transition ${
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left text-xs sm:text-sm transition cursor-pointer ${
                     demoChecks[idx]
-                      ? 'bg-teal-50/80 border-teal-200 text-slate-500'
+                      ? isDark
+                        ? 'bg-teal-950/40 border-teal-800/60 text-slate-400'
+                        : 'bg-teal-50/80 border-teal-200 text-slate-500'
+                      : isDark
+                      ? 'bg-[#1E293B] border-slate-700 text-slate-200 hover:border-[#3B82F6]'
                       : 'bg-white border-slate-200 text-slate-800 hover:border-[#2563EB]'
                   }`}
                 >
                   {demoChecks[idx] ? (
-                    <CheckSquare className="w-4 h-4 text-[#0D9488] shrink-0" />
+                    <CheckSquare className={`w-4 h-4 shrink-0 ${isDark ? 'text-teal-400' : 'text-[#0D9488]'}`} />
                   ) : (
                     <Square className="w-4 h-4 text-slate-400 shrink-0" />
                   )}
@@ -462,10 +603,10 @@ export default function LandingPage({ onEnterLogin }) {
       {/* Fitur Utama */}
       <section id="fitur" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#172554]">
+          <h2 className={`text-2xl sm:text-3xl font-bold ${isDark ? 'text-white' : 'text-[#172554]'}`}>
             Fitur Utama Gymnasyum Task Monitor
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600">
+          <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
             Seluruh alur kerja dirancang ringkas, jelas, dan mudah digunakan baik dari komputer maupun ponsel.
           </p>
         </div>
@@ -476,38 +617,46 @@ export default function LandingPage({ onEnterLogin }) {
               icon: Smartphone,
               title: 'Checklist Staf & Foto Bukti',
               desc: 'Staf mencentang langkah kerja harian, melampirkan foto bukti selesai, dan mencatat to-do mandiri.',
-              iconBg: 'bg-blue-50 text-[#2563EB]',
+              iconBg: isDark ? 'bg-blue-950/80 text-blue-400' : 'bg-blue-50 text-[#2563EB]',
             },
             {
               icon: ShieldAlert,
               title: 'Deteksi Risiko Dini AI',
               desc: 'Klasifikasi otomatis On Track, Need Attention, dan At Risk agar keterlambatan segera tertangani.',
-              iconBg: 'bg-teal-50 text-[#0D9488]',
+              iconBg: isDark ? 'bg-teal-950/80 text-teal-400' : 'bg-teal-50 text-[#0D9488]',
             },
             {
               icon: BarChart3,
               title: 'Analisis Pola Keterlambatan',
               desc: 'Perbandingan durasi aktual vs estimasi template untuk membantu Admin menyusun jadwal optimal.',
-              iconBg: 'bg-amber-50 text-[#F59E0B]',
+              iconBg: isDark ? 'bg-amber-950/80 text-amber-400' : 'bg-amber-50 text-[#F59E0B]',
             },
             {
               icon: CheckCircle2,
               title: 'Ringkasan Harian Otomatis',
               desc: 'Generative AI menyusun ringkasan kondisi tugas harian beserta saran tindakan praktis bagi Admin.',
-              iconBg: 'bg-indigo-50 text-[#172554]',
+              iconBg: isDark ? 'bg-indigo-950/80 text-indigo-300' : 'bg-indigo-50 text-[#172554]',
             },
           ].map((item, idx) => {
             const Icon = item.icon;
             return (
               <div
                 key={idx}
-                className="bg-white p-6 rounded-2xl border border-blue-200/70 hover:border-[#2563EB]/60 shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1 space-y-3"
+                className={`p-6 rounded-2xl border shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1 space-y-3 ${
+                  isDark
+                    ? 'bg-[#1E293B] border-slate-700/80 hover:border-[#3B82F6]/60'
+                    : 'bg-white border-blue-200/70 hover:border-[#2563EB]/60'
+                }`}
               >
                 <div className={`w-11 h-11 rounded-xl ${item.iconBg} flex items-center justify-center`}>
                   <Icon className="w-5 h-5" />
                 </div>
-                <h3 className="font-bold text-[#172554] text-base">{item.title}</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+                <h3 className={`font-bold text-base ${isDark ? 'text-white' : 'text-[#172554]'}`}>
+                  {item.title}
+                </h3>
+                <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {item.desc}
+                </p>
               </div>
             );
           })}
@@ -516,23 +665,39 @@ export default function LandingPage({ onEnterLogin }) {
 
       {/* Form Kotak Masukan */}
       <section id="masukan" className="relative z-10 py-14 px-4 sm:px-6 mt-auto">
-        <div className="max-w-2xl mx-auto bg-white rounded-3xl border border-blue-200/70 shadow-sm p-6 sm:p-8 space-y-6">
+        <div
+          className={`max-w-2xl mx-auto rounded-3xl border shadow-sm p-6 sm:p-8 space-y-6 ${
+            isDark
+              ? 'bg-[#1E293B] border-slate-700/80'
+              : 'bg-white border-blue-200/70'
+          }`}
+        >
           <div className="text-center space-y-1.5">
-            <div className="inline-flex p-2.5 rounded-xl bg-blue-50 text-[#2563EB]">
+            <div
+              className={`inline-flex p-2.5 rounded-xl ${
+                isDark ? 'bg-blue-950/80 text-blue-400' : 'bg-blue-50 text-[#2563EB]'
+              }`}
+            >
               <MessageSquarePlus className="w-5 h-5" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#172554]">Kotak Masukan & Saran Operasional</h2>
-            <p className="text-xs sm:text-sm text-slate-500">
+            <h2 className={`text-xl sm:text-2xl font-bold ${isDark ? 'text-white' : 'text-[#172554]'}`}>
+              Kotak Masukan & Saran Operasional
+            </h2>
+            <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
               Sampaikan masukan terkait kebersihan fasilitas, peralatan gym, atau pengembangan sistem.
             </p>
           </div>
 
           {feedbackAlert.text && (
             <div
-              className={`p-3.5 rounded-xl text-xs sm:text-sm font-medium ${
+              className={`p-3.5 rounded-xl text-xs sm:text-sm font-medium border ${
                 feedbackAlert.error
-                  ? 'bg-red-50 text-red-700 border border-red-200'
-                  : 'bg-teal-50 text-[#0D9488] border border-teal-200'
+                  ? isDark
+                    ? 'bg-red-950/60 text-red-300 border-red-800/60'
+                    : 'bg-red-50 text-red-700 border-red-200'
+                  : isDark
+                  ? 'bg-teal-950/60 text-teal-300 border-teal-800/60'
+                  : 'bg-teal-50 text-[#0D9488] border-teal-200'
               }`}
             >
               {feedbackAlert.text}
@@ -542,22 +707,34 @@ export default function LandingPage({ onEnterLogin }) {
           <form onSubmit={handleSubmitFeedback} className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Anda</label>
+                <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  Nama Anda
+                </label>
                 <input
                   type="text"
                   placeholder="Masukkan nama"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                  className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none ${
+                    isDark
+                      ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder-slate-500 focus:border-[#3B82F6]'
+                      : 'bg-[#F8FAFC] border-slate-300 text-slate-800 focus:bg-white focus:border-[#2563EB]'
+                  }`}
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Peran / Kategori</label>
+                <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  Peran / Kategori
+                </label>
                 <select
                   value={senderRole}
                   onChange={(e) => setSenderRole(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                  className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none ${
+                    isDark
+                      ? 'bg-[#0F172A] border-slate-700 text-slate-100 focus:border-[#3B82F6]'
+                      : 'bg-[#F8FAFC] border-slate-300 text-slate-800 focus:bg-white focus:border-[#2563EB]'
+                  }`}
                 >
                   <option value="Pengunjung / Member Gym">Pengunjung / Member Gym</option>
                   <option value="Staf Operasional">Staf Operasional</option>
@@ -567,13 +744,19 @@ export default function LandingPage({ onEnterLogin }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Isi Masukan</label>
+              <label className={`block text-xs font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                Isi Masukan
+              </label>
               <textarea
                 rows="3"
                 placeholder="Tuliskan saran atau masukan operasional di sini..."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-[#F8FAFC] focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none ${
+                  isDark
+                    ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder-slate-500 focus:border-[#3B82F6]'
+                    : 'bg-[#F8FAFC] border-slate-300 text-slate-800 focus:bg-white focus:border-[#2563EB]'
+                }`}
                 required
               />
             </div>
@@ -581,7 +764,7 @@ export default function LandingPage({ onEnterLogin }) {
             <button
               type="submit"
               disabled={sending}
-              className="w-full py-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition shadow-sm"
+              className="w-full py-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition shadow-sm cursor-pointer"
             >
               {sending ? 'Mengirim Masukan...' : 'Kirim Masukan Sekarang'}
             </button>
@@ -589,38 +772,64 @@ export default function LandingPage({ onEnterLogin }) {
         </div>
       </section>
 
-      <footer className="relative z-10 bg-[#172554] text-blue-200 text-xs text-center py-4 flex items-center justify-center gap-2">
+      <footer className="relative z-10 bg-[#172554] text-blue-200 text-xs text-center py-4 flex items-center justify-center gap-2 border-t border-blue-900">
         <Layers className="w-3.5 h-3.5 text-teal-300" />
         <span>© 2026 Gymnasyum Operational Task Monitor • Capstone Project</span>
       </footer>
 
       {/* Modal Detail Saat Card Utama Diklik */}
       {detailCard && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div
+            className={`rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border ${
+              isDark
+                ? 'bg-[#1E293B] border-slate-700 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            <div
+              className={`flex items-start justify-between gap-3 border-b pb-3 ${
+                isDark ? 'border-slate-700' : 'border-slate-100'
+              }`}
+            >
               <div>
-                <span className="text-xs font-bold uppercase text-[#2563EB]">{detailCard.category}</span>
-                <h3 className="text-lg font-bold text-[#172554] mt-0.5">{detailCard.title}</h3>
+                <span className={`text-xs font-bold uppercase ${isDark ? 'text-blue-400' : 'text-[#2563EB]'}`}>
+                  {detailCard.category}
+                </span>
+                <h3 className={`text-lg font-bold mt-0.5 ${isDark ? 'text-white' : 'text-[#172554]'}`}>
+                  {detailCard.title}
+                </h3>
               </div>
               <button
                 onClick={() => setDetailCard(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className={`p-1.5 rounded-lg cursor-pointer ${
+                  isDark
+                    ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{detailCard.summary}</p>
+            <p className={`text-xs sm:text-sm leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+              {detailCard.summary}
+            </p>
 
             <div className="space-y-2">
-              <p className="text-xs font-bold text-[#172554]">Alur & Standar Utama:</p>
+              <p className={`text-xs font-bold ${isDark ? 'text-white' : 'text-[#172554]'}`}>
+                Alur & Standar Utama:
+              </p>
               {detailCard.steps.map((step, i) => (
                 <div
                   key={i}
-                  className="flex items-center gap-2.5 text-xs bg-[#F8FAFC] border border-slate-200 p-3 rounded-xl text-slate-700"
+                  className={`flex items-center gap-2.5 text-xs border p-3 rounded-xl ${
+                    isDark
+                      ? 'bg-[#0F172A]/80 border-slate-700 text-slate-200'
+                      : 'bg-[#F8FAFC] border-slate-200 text-slate-700'
+                  }`}
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#0D9488] shrink-0" />
+                  <CheckCircle2 className={`w-4 h-4 shrink-0 ${isDark ? 'text-teal-400' : 'text-[#0D9488]'}`} />
                   <span>{step}</span>
                 </div>
               ))}
@@ -629,7 +838,11 @@ export default function LandingPage({ onEnterLogin }) {
             <div className="pt-2 flex justify-end gap-2">
               <button
                 onClick={() => setDetailCard(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className={`px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  isDark
+                    ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
               >
                 Tutup
               </button>
@@ -638,7 +851,7 @@ export default function LandingPage({ onEnterLogin }) {
                   setDetailCard(null);
                   onEnterLogin();
                 }}
-                className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
               >
                 Masuk ke Sistem
               </button>
