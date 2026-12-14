@@ -1,5 +1,6 @@
 import os
 import json
+from pathlib import Path
 from typing import List, Optional
 import joblib
 import pandas as pd
@@ -10,6 +11,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+BASE_DIR = Path(__file__).resolve().parent
+
 app = FastAPI(title="Gymnasyum AI & Data Science Inference API")
 
 app.add_middleware(
@@ -19,7 +22,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-artifact = joblib.load("risk_model.joblib")
+artifact = joblib.load(BASE_DIR / "risk_model.joblib")
 model = artifact["model"]
 feature_cols = artifact["features"]
 status_map = artifact["status_map"]
@@ -60,13 +63,14 @@ def root():
 
 @app.get("/ds-insights")
 def get_ds_insights():
-    with open("ds_insights.json", "r", encoding="utf-8") as f:
+    with open(BASE_DIR / "ds_insights.json", "r", encoding="utf-8") as f:
         insights = json.load(f)
 
     duration_comparison = []
+    csv_path = BASE_DIR / "gymnasyum_tasks_clean.csv"
     try:
-        if os.path.exists("gymnasyum_tasks_clean.csv"):
-            df = pd.read_csv("gymnasyum_tasks_clean.csv")
+        if csv_path.exists():
+            df = pd.read_csv(csv_path)
             title_col = "task_title" if "task_title" in df.columns else ("title" if "title" in df.columns else None)
             actual_col = (
                 "actual_duration"
@@ -163,6 +167,8 @@ def generate_summary(payload: SummaryRequest):
         ]
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    ai_source = "Fallback Lokal"
+
     if api_key and tasks:
         try:
             from google import genai
@@ -184,19 +190,22 @@ def generate_summary(payload: SummaryRequest):
                 "(dilarang menilai kinerja individu staf). Pisahkan tiap poin dengan baris baru tanpa tanda bintang."
             )
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 contents=prompt,
             )
             if response.text:
                 lines = [ln.strip("-•0123456789. ").strip() for ln in response.text.strip().splitlines() if ln.strip()]
                 if lines:
                     evaluation_points = lines[:3]
-        except Exception:
-            pass
+                    ai_source = "Google Gemini AI (gemini-3.5-flash-lite)"
+                    print(">>> [AI] SUKSES: Ringkasan dijawab oleh Google Gemini (gemini-3.5-flash-lite)")
+        except Exception as e:
+            print(f">>> [AI] FALLBACK: Gagal memanggil Gemini -> {e}")
 
     summary_text = " ".join(evaluation_points)
     return {
         "status": "success",
+        "ai_source": ai_source,
         "summary_text": summary_text,
         "cards": {
             "focus_tasks": focus_list,
