@@ -5,30 +5,41 @@
 /* Palet Bersih & Kontras Tinggi saat Mode Gelap Aktif */
 .dark-theme {
   color-scheme: dark;
+  background-color: #0b1120;
+  color: #f8fafc;
 }
 
 .dark-theme .bg-white,
 .dark-theme .bg-white\/95,
 .dark-theme .bg-white\/90,
-.dark-theme .bg-white\/80 {
+.dark-theme .bg-white\/80,
+.dark-theme .bg-white\/70 {
   background-color: #111827 !important;
 }
 
 .dark-theme .bg-\[\#F4F7FB\],
-.dark-theme .bg-\[\#EEF4FB\] {
+.dark-theme .bg-\[\#f4f7fb\],
+.dark-theme .bg-\[\#EEF4FB\],
+.dark-theme .bg-\[\#eef4fb\] {
   background-color: #0b1120 !important;
 }
 
+/* Hierarki Slate Berlayer (50 -> 100 -> 200) */
 .dark-theme .bg-\[\#F4F8FD\],
+.dark-theme .bg-\[\#f4f8fd\],
 .dark-theme .bg-\[\#F8FAFC\],
+.dark-theme .bg-\[\#f8fafc\],
 .dark-theme .bg-slate-50,
-.dark-theme .bg-slate-50\/80,
+.dark-theme .bg-slate-50\/80 {
+  background-color: #162033 !important;
+}
+
 .dark-theme .bg-slate-100,
-.dark-theme .bg-slate-100\/80,
-.dark-theme .bg-slate-200 {
+.dark-theme .bg-slate-100\/80 {
   background-color: #1e293b !important;
 }
 
+.dark-theme .bg-slate-200,
 .dark-theme .bg-slate-200\/70,
 .dark-theme .bg-slate-200\/80 {
   background-color: #334155 !important;
@@ -102,32 +113,46 @@
 }
 
 .dark-theme .text-\[\#2563EB\],
-.dark-theme .text-blue-700 {
+.dark-theme .text-\[\#2563eb\],
+.dark-theme .text-blue-700,
+.dark-theme .text-blue-600 {
   color: #93c5fd !important;
 }
 
 .dark-theme .text-\[\#0D9488\],
-.dark-theme .text-teal-700 {
+.dark-theme .text-\[\#0d9488\],
+.dark-theme .text-teal-700,
+.dark-theme .text-teal-600 {
   color: #5eead4 !important;
 }
 
+.dark-theme .text-emerald-700,
+.dark-theme .text-emerald-600 {
+  color: #6ee7b7 !important;
+}
+
 .dark-theme .text-\[\#D97706\],
+.dark-theme .text-\[\#d97706\],
 .dark-theme .text-\[\#F59E0B\],
+.dark-theme .text-\[\#f59e0b\],
 .dark-theme .text-amber-700,
-.dark-theme .text-amber-800 {
+.dark-theme .text-amber-800,
+.dark-theme .text-amber-600 {
   color: #fcd34d !important;
 }
 
 .dark-theme .text-red-700,
-.dark-theme .text-red-600 {
+.dark-theme .text-red-600,
+.dark-theme .text-red-500 {
   color: #fca5a5 !important;
 }
 
-.dark-theme .text-purple-700 {
+.dark-theme .text-purple-700,
+.dark-theme .text-purple-600 {
   color: #d8b4fe !important;
 }
 
-/* Warna Garis Tepi (Border) di Mode Gelap */
+/* Warna Garis Tepi (Border) & Divider di Mode Gelap */
 .dark-theme .border-blue-200,
 .dark-theme .border-blue-200\/90,
 .dark-theme .border-blue-200\/80,
@@ -143,6 +168,10 @@
   border-color: rgba(45, 212, 191, 0.35) !important;
 }
 
+.dark-theme .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+
 .dark-theme .border-amber-200 {
   border-color: rgba(251, 191, 36, 0.35) !important;
 }
@@ -155,20 +184,93 @@
   border-color: rgba(192, 132, 252, 0.35) !important;
 }
 
-.dark-theme .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+.dark-theme .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark-theme .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
   border-color: #334155 !important;
 }
 
+/* Hover States */
 .dark-theme .hover\:bg-blue-50\/60:hover,
 .dark-theme .hover\:bg-blue-50:hover,
-.dark-theme tr:hover {
+.dark-theme tbody tr:hover {
   background-color: rgba(37, 99, 235, 0.14) !important;
 }
 
-.dark-theme input,
+.dark-theme .hover\:bg-slate-50:hover,
+.dark-theme .hover\:bg-slate-100:hover,
+.dark-theme .hover\:bg-slate-200:hover {
+  background-color: #273549 !important;
+}
+
+/* Form Elements (tanpa merusak checkbox/radio/range/color/file & state error/focus) */
+.dark-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
 .dark-theme select,
 .dark-theme textarea {
   background-color: #0f172a !important;
   color: #f8fafc !important;
-  border-color: #334155 !important;
+}
+
+:where(.dark-theme) :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea
+) {
+  border-color: #334155;
+}
+
+.dark-theme .focus\:border-blue-500:focus,
+.dark-theme .focus\:border-blue-600:focus {
+  border-color: #3b82f6 !important;
+}
+
+.dark-theme input::placeholder,
+.dark-theme textarea::placeholder {
+  color: #64748b !important;
+}
+
+.dark-theme select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+/* Tambahan sinkronisasi StaffView.jsx di Mode Gelap */
+.dark-theme .border-blue-300 {
+  border-color: rgba(96, 165, 250, 0.45) !important;
+}
+
+.dark-theme .border-l-\[\#0D9488\] {
+  border-left-color: #14b8a6 !important;
+}
+
+.dark-theme .border-l-\[\#F59E0B\] {
+  border-left-color: #f59e0b !important;
+}
+
+.dark-theme .hover\:border-\[\#2563EB\]:hover {
+  border-color: #3b82f6 !important;
+}
+
+.dark-theme .focus\:border-\[\#2563EB\]:focus {
+  border-color: #3b82f6 !important;
+}
+
+.dark-theme .hover\:bg-teal-50:hover {
+  background-color: rgba(13, 148, 136, 0.22) !important;
+}
+
+.dark-theme .hover\:bg-red-50:hover {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+}
+
+.dark-theme .hover\:bg-\[\#0D9488\]:hover {
+  background-color: #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.dark-theme .bg-\[\#172554\] {
+  background-color: #2563eb !important;
+}
+
+.dark-theme .bg-\[\#172554\]:hover {
+  background-color: #1d4ed8 !important;
 }

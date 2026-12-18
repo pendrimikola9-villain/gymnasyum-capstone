@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Download,
   Eye,
+  EyeOff,
   X,
   Plus,
   Trash2,
@@ -39,7 +40,11 @@ import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
 import OperationalCalendar from './OperationalCalendar';
 
-const AI_SERVICE_URL = import.meta.env.VITE_AI_API_URL || 'http://127.0.0.1:8000';
+const AI_SERVICE_URL = (
+  import.meta.env.VITE_AI_API_URL ||
+  (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')
+).replace(/\/+$/, '');
+
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
@@ -47,6 +52,26 @@ function normalizeScale(rec) {
   if (rec === 'weekly') return 'weekly';
   if (rec === 'monthly') return 'monthly';
   return 'daily';
+}
+
+function toWitaDateKey(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Makassar',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+
+  const getPart = (type) => parts.find((p) => p.type === type)?.value || '';
+  return `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
+}
+
+function escapeCsvCell(value) {
+  return `"${String(value ?? '').replace(/"/g, '""')}"`;
 }
 
 export default function AdminView({ user: currentUser, activeTab, setActiveTab, darkMode = false }) {
@@ -109,10 +134,12 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   const [userRoleFilter, setUserRoleFilter] = useState('all');
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserPassword, setNewUserPassword] = useState('secret');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [showNewUserPassword, setShowNewUserPassword] = useState(false);
   const [newUserRole, setNewUserRole] = useState('staff');
   const [resetPwdUserId, setResetPwdUserId] = useState(null);
   const [resetPwdValue, setResetPwdValue] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
   // Form Penjadwalan Tugas Baru (Skala Harian, Mingguan, Bulanan)
   const [taskTemplate, setTaskTemplate] = useState('');
@@ -126,50 +153,90 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [tasksRes, summaryRes, metaRes, fbRes, todosRes, usersRes] = await Promise.all([
-        api.get('/tasks'),
-        api.get('/dashboard/summary'),
-        api.get('/meta'),
-        api.get('/feedbacks'),
-        api.get('/todos'),
-        api.get('/users'),
-      ]);
+      const endpoints = [
+        { key: 'tasks', label: 'Daftar Tugas', request: () => api.get('/tasks') },
+        { key: 'summary', label: 'Ringkasan Dasbor', request: () => api.get('/dashboard/summary') },
+        { key: 'meta', label: 'Metadata', request: () => api.get('/meta') },
+        { key: 'feedbacks', label: 'Kotak Masukan', request: () => api.get('/feedbacks') },
+        { key: 'todos', label: 'Catatan Mandiri', request: () => api.get('/todos') },
+        { key: 'users', label: 'Daftar Akun', request: () => api.get('/users') },
+      ];
 
-      setTasks(tasksRes.data.data || []);
-      setSummaryData(summaryRes.data.data);
-      const metaPayload = metaRes.data.data || { staffs: [], categories: [], templates: [] };
-      setMeta(metaPayload);
-      setFeedbacks(fbRes.data.data || []);
-      setStaffTodos(todosRes.data.data || []);
-      setUsersList(usersRes.data.data || []);
+      const results = await Promise.allSettled(endpoints.map((ep) => ep.request()));
+      const failedLabels = [];
 
-      if (!tplCategory && metaPayload.categories.length > 0) {
-        setTplCategory(String(metaPayload.categories[0].id));
-      }
-      if (!taskTemplate) {
-        if (metaPayload.templates.length > 0) {
-          setTaskTemplate(String(metaPayload.templates[0].id));
-        } else {
-          setTaskTemplate('other');
+      results.forEach((result, index) => {
+        const { key, label } = endpoints[index];
+
+        if (result.status !== 'fulfilled') {
+          failedLabels.push(label);
+          return;
         }
-      }
-      if (!taskStaff && metaPayload.staffs.length > 0) {
-        setTaskStaff(String(metaPayload.staffs[0].id));
-      }
-    } catch (err) {
-      setNotice({
-        text: err.response?.data?.message || 'Gagal memuat data dasbor dari server.',
-        error: true,
+
+        const payload = result.value?.data?.data;
+
+        if (key === 'tasks') {
+          setTasks(payload || []);
+        } else if (key === 'summary' && payload) {
+          setSummaryData(payload);
+        } else if (key === 'meta') {
+          const metaPayload = payload || { staffs: [], categories: [], templates: [] };
+          setMeta(metaPayload);
+
+          setTplCategory((prev) => {
+            if (prev && metaPayload.categories.some((c) => String(c.id) === String(prev))) {
+              return prev;
+            }
+            return metaPayload.categories.length > 0 ? String(metaPayload.categories[0].id) : '';
+          });
+
+          setTaskTemplate((prev) => {
+            if (prev === 'other') return 'other';
+            if (prev && metaPayload.templates.some((t) => String(t.id) === String(prev))) {
+              return prev;
+            }
+            return metaPayload.templates.length > 0 ? String(metaPayload.templates[0].id) : 'other';
+          });
+
+          setTaskStaff((prev) => {
+            if (prev && metaPayload.staffs.some((s) => String(s.id) === String(prev))) {
+              return prev;
+            }
+            return metaPayload.staffs.length > 0 ? String(metaPayload.staffs[0].id) : '';
+          });
+        } else if (key === 'feedbacks') {
+          setFeedbacks(payload || []);
+        } else if (key === 'todos') {
+          setStaffTodos(payload || []);
+        } else if (key === 'users') {
+          setUsersList(payload || []);
+        }
       });
+
+      if (failedLabels.length === endpoints.length) {
+        setNotice({
+          text: 'Gagal memuat data dasbor dari server.',
+          error: true,
+        });
+      } else if (failedLabels.length > 0) {
+        setNotice({
+          text: `Sebagian data gagal dimuat (${failedLabels.join(', ')}). Data lain tetap ditampilkan.`,
+          error: true,
+        });
+      }
     } finally {
       setLoading(false);
     }
   };
 
   const fetchDsInsights = async () => {
+    if (!AI_SERVICE_URL) {
+      setDsInsights(null);
+      return;
+    }
     try {
       const res = await axios.get(`${AI_SERVICE_URL}/ds-insights`);
-      setDsInsights(res.data.data);
+      setDsInsights(res.data?.data ?? null);
     } catch {
       setDsInsights(null);
     }
@@ -220,17 +287,50 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   };
 
   const handleDuplicateTaskTomorrow = async (task) => {
+    const startMs = new Date(task.scheduled_start).getTime();
+    const dueMs = new Date(task.due_at).getTime();
+    if (Number.isNaN(startMs) || Number.isNaN(dueMs)) {
+      setNotice({
+        text: 'Tanggal jadwal tugas sumber tidak valid untuk diduplikasi.',
+        error: true,
+      });
+      return;
+    }
+
+    const isAdhoc = (task.category_name || '').toLowerCase() === 'lainnya / tugas dadakan';
+    const rawTemplateId = task.template_id ?? meta.templates[0]?.id;
+    const templateId =
+      rawTemplateId !== undefined && rawTemplateId !== null && rawTemplateId !== ''
+        ? Number(rawTemplateId)
+        : NaN;
+
+    if (!isAdhoc && !Number.isFinite(templateId)) {
+      setNotice({
+        text: 'Template checklist tidak tersedia. Buat template terlebih dahulu sebelum menduplikasi tugas ini.',
+        error: true,
+      });
+      return;
+    }
+
+    const assignedTo = Number(task.assigned_to);
+    if (!Number.isFinite(assignedTo)) {
+      setNotice({
+        text: 'Data staf bertugas tidak valid untuk diduplikasi.',
+        error: true,
+      });
+      return;
+    }
+
     setDuplicatingTaskId(task.id);
     setNotice({ text: '', error: false });
     try {
       const oneDayMs = 24 * 60 * 60 * 1000;
-      const nextStart = new Date(new Date(task.scheduled_start).getTime() + oneDayMs).toISOString();
-      const nextDue = new Date(new Date(task.due_at).getTime() + oneDayMs).toISOString();
-      const isAdhoc = task.category_name === 'Lainnya / Tugas Dadakan';
+      const nextStart = new Date(startMs + oneDayMs).toISOString();
+      const nextDue = new Date(dueMs + oneDayMs).toISOString();
 
       await api.post('/tasks', {
-        template_id: isAdhoc ? 'other' : Number(task.template_id || meta.templates[0]?.id),
-        assigned_to: Number(task.assigned_to),
+        template_id: isAdhoc ? 'other' : templateId,
+        assigned_to: assignedTo,
         title: task.title,
         recurrence: normalizeScale(task.recurrence),
         scheduled_start: nextStart,
@@ -307,6 +407,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   );
 
   const filteredTasks = useMemo(() => {
+    const normalizedQuery = searchQuery.toLowerCase();
     const list = tasks.filter((t) => {
       const matchViewMode =
         taskViewMode === 'all'
@@ -314,7 +415,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
           : taskViewMode === 'history'
           ? t.status === 'completed'
           : t.status !== 'completed';
-      const matchSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchSearch = (t.title || '').toLowerCase().includes(normalizedQuery);
       const matchStaff = filterStaff === 'all' || String(t.assigned_to) === filterStaff;
       const matchCategory = filterCategory === 'all' || (t.category_name || '') === filterCategory;
       const matchRecurrence =
@@ -323,8 +424,8 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
       const matchRisk = filterRisk === 'all' || t.risk_label === filterRisk;
       const matchDate =
         !filterDate ||
-        (t.scheduled_start && t.scheduled_start.slice(0, 10) === filterDate) ||
-        (t.due_at && t.due_at.slice(0, 10) === filterDate);
+        toWitaDateKey(t.scheduled_start) === filterDate ||
+        toWitaDateKey(t.due_at) === filterDate;
 
       return (
         matchViewMode &&
@@ -411,15 +512,15 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     ];
     const rows = filteredTasks.map((t) => [
       t.id,
-      `"${(t.title || '').replace(/"/g, '""')}"`,
-      `"${t.category_name || '-'}"`,
-      `"${getRecurrenceBadge(t.recurrence).label}"`,
-      `"${t.staff_name || '-'}"`,
-      `"${formatDateTime(t.scheduled_start)}"`,
-      `"${formatDateTime(t.due_at)}"`,
-      `"${formatDateTime(t.completed_at)}"`,
-      t.status,
-      t.risk_label,
+      escapeCsvCell(t.title || ''),
+      escapeCsvCell(t.category_name || '-'),
+      escapeCsvCell(getRecurrenceBadge(t.recurrence).label),
+      escapeCsvCell(t.staff_name || '-'),
+      escapeCsvCell(formatDateTime(t.scheduled_start)),
+      escapeCsvCell(formatDateTime(t.due_at)),
+      escapeCsvCell(formatDateTime(t.completed_at)),
+      escapeCsvCell(t.status || '-'),
+      escapeCsvCell(t.risk_label || '-'),
     ]);
 
     const csvContent =
@@ -428,7 +529,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `laporan-tugas-gymnasyum-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `laporan-tugas-gymnasyum-${toWitaDateKey(new Date())}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -441,6 +542,8 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     setTplItems(['']);
     if (meta.categories.length > 0) {
       setTplCategory(String(meta.categories[0].id));
+    } else {
+      setTplCategory('');
     }
   };
 
@@ -456,15 +559,26 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
 
   const handleSaveTemplate = async (e) => {
     e.preventDefault();
+    const cleanedTitle = tplTitle.trim();
+    const categoryId = Number(tplCategory);
     const cleanedItems = tplItems.map((i) => i.trim()).filter(Boolean);
+
+    if (!tplCategory || !Number.isFinite(categoryId)) {
+      setNotice({ text: 'Pilih kategori pekerjaan terlebih dahulu.', error: true });
+      return;
+    }
+    if (!cleanedTitle) {
+      setNotice({ text: 'Nama template checklist wajib diisi.', error: true });
+      return;
+    }
     if (cleanedItems.length === 0) {
       setNotice({ text: 'Minimal masukkan 1 langkah checklist.', error: true });
       return;
     }
 
     const payload = {
-      category_id: Number(tplCategory),
-      title: tplTitle.trim(),
+      category_id: categoryId,
+      title: cleanedTitle,
       estimated_duration_minutes: Number(tplDuration),
       items: cleanedItems,
     };
@@ -526,6 +640,15 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     if (!window.confirm(`Hapus kategori "${cat.name}"?`)) return;
     try {
       await api.delete(`/categories/${cat.id}`);
+      const remainingCategories = meta.categories.filter(
+        (c) => String(c.id) !== String(cat.id)
+      );
+      if (String(tplCategory) === String(cat.id)) {
+        setTplCategory(remainingCategories.length > 0 ? String(remainingCategories[0].id) : '');
+      }
+      if (filterCategory === cat.name) {
+        setFilterCategory('all');
+      }
       setNotice({ text: `Kategori "${cat.name}" berhasil dihapus.`, error: false });
       fetchAllData();
     } catch (err) {
@@ -537,20 +660,35 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   };
 
   // CRUD Manajemen Akun & Staf
+  const closeCreateUserModal = () => {
+    setShowCreateUserModal(false);
+    setShowNewUserPassword(false);
+  };
+
   const handleCreateUser = async (e) => {
     e.preventDefault();
-    if (!newUserName.trim() || !newUserEmail.trim()) return;
+    const trimmedName = newUserName.trim();
+    const trimmedEmail = newUserEmail.trim();
+    const trimmedPassword = newUserPassword.trim();
+
+    if (!trimmedName || !trimmedEmail) return;
+    if (trimmedPassword.length < 4) {
+      setNotice({ text: 'Kata sandi awal minimal 4 karakter.', error: true });
+      return;
+    }
+
     try {
       await api.post('/users', {
-        name: newUserName.trim(),
-        email: newUserEmail.trim(),
-        password: newUserPassword || 'secret',
+        name: trimmedName,
+        email: trimmedEmail,
+        password: trimmedPassword,
         role: newUserRole,
       });
       const roleLabel = newUserRole === 'admin' ? 'Admin Pengelola' : 'Staf Operasional (OB)';
       setNewUserName('');
       setNewUserEmail('');
-      setNewUserPassword('secret');
+      setNewUserPassword('');
+      setShowNewUserPassword(false);
       setNewUserRole('staff');
       setShowCreateUserModal(false);
       setNotice({ text: `Akun ${roleLabel} baru berhasil ditambahkan.`, error: false });
@@ -592,6 +730,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
       await api.patch(`/users/${userId}`, { password: trimmed });
       setResetPwdUserId(null);
       setResetPwdValue('');
+      setShowResetPassword(false);
       setNotice({ text: 'Kata sandi akun berhasil diperbarui.', error: false });
     } catch (err) {
       setNotice({
@@ -618,7 +757,25 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   const handleCreateTask = async (e) => {
     e.preventDefault();
     const isOtherTemplate = taskTemplate === 'other';
+    const cleanedTitle = taskTitle.trim();
     const cleanedCustomItems = customTaskItems.map((i) => i.trim()).filter(Boolean);
+
+    if (!cleanedTitle) {
+      setNotice({ text: 'Judul penugasan wajib diisi.', error: true });
+      return;
+    }
+
+    const templateId = isOtherTemplate ? 'other' : Number(taskTemplate);
+    if (!isOtherTemplate && (!taskTemplate || !Number.isFinite(templateId))) {
+      setNotice({ text: 'Pilih template checklist yang valid.', error: true });
+      return;
+    }
+
+    const staffId = Number(taskStaff);
+    if (!taskStaff || !Number.isFinite(staffId)) {
+      setNotice({ text: 'Pilih staf bertugas terlebih dahulu.', error: true });
+      return;
+    }
 
     if (isOtherTemplate && cleanedCustomItems.length === 0) {
       setNotice({
@@ -628,14 +785,31 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
       return;
     }
 
+    const startDate = new Date(taskStart);
+    const dueDate = new Date(taskDue);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(dueDate.getTime())) {
+      setNotice({
+        text: 'Waktu mulai dan batas tenggat harus berupa tanggal yang valid.',
+        error: true,
+      });
+      return;
+    }
+    if (dueDate.getTime() <= startDate.getTime()) {
+      setNotice({
+        text: 'Batas tenggat harus lebih besar dari waktu mulai tugas.',
+        error: true,
+      });
+      return;
+    }
+
     try {
       await api.post('/tasks', {
-        template_id: isOtherTemplate ? 'other' : Number(taskTemplate),
-        assigned_to: Number(taskStaff),
-        title: taskTitle.trim(),
+        template_id: templateId,
+        assigned_to: staffId,
+        title: cleanedTitle,
         recurrence: taskRecurrence,
-        scheduled_start: new Date(taskStart).toISOString(),
-        due_at: new Date(taskDue).toISOString(),
+        scheduled_start: startDate.toISOString(),
+        due_at: dueDate.toISOString(),
         custom_items: isOtherTemplate ? cleanedCustomItems : undefined,
       });
       const recLabel = getRecurrenceBadge(taskRecurrence).label;
@@ -768,7 +942,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
         ],
   };
 
-  const delayPct = Number(dsInsights?.overall_delay_rate_pct || 0);
+  const delayPct = Math.min(100, Math.max(0, Number(dsInsights?.overall_delay_rate_pct || 0)));
   const onTimePct = Math.max(0, Number((100 - delayPct).toFixed(1)));
   const donutRadius = 52;
   const donutCircumference = 2 * Math.PI * donutRadius;
@@ -1533,7 +1707,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {meta.categories.map((cat) => {
-                const isSystem = cat.name.toLowerCase() === 'lainnya / tugas dadakan';
+                const isSystem = (cat.name || '').toLowerCase() === 'lainnya / tugas dadakan';
                 return (
                   <div
                     key={cat.id}
@@ -2232,7 +2406,9 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Data perbandingan durasi sedang dimuat atau layanan Python FastAPI di port 8000 belum aktif.
+                {!AI_SERVICE_URL
+                  ? 'Layanan analitik AI belum dikonfigurasi (variabel VITE_AI_API_URL belum diatur).'
+                  : 'Data perbandingan durasi sedang dimuat atau layanan analitik AI sedang tidak aktif.'}
               </p>
             )}
           </div>
@@ -2371,7 +2547,10 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={() => setShowCreateUserModal(true)}
+                onClick={() => {
+                  setShowNewUserPassword(false);
+                  setShowCreateUserModal(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-semibold transition shadow-xs"
               >
                 <Plus className="w-4 h-4" /> Tambah Akun
@@ -2517,13 +2696,29 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
 
                             {isResettingThis && (
                               <div className="mt-2 flex items-center gap-1.5 max-w-xs">
-                                <input
-                                  type="text"
-                                  placeholder="Kata sandi baru (min. 4)"
-                                  value={resetPwdValue}
-                                  onChange={(e) => setResetPwdValue(e.target.value)}
-                                  className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white"
-                                />
+                                <div className="relative flex-1">
+                                  <input
+                                    type={showResetPassword ? 'text' : 'password'}
+                                    minLength={4}
+                                    autoComplete="new-password"
+                                    placeholder="Kata sandi baru (min. 4)"
+                                    value={resetPwdValue}
+                                    onChange={(e) => setResetPwdValue(e.target.value)}
+                                    className="w-full border border-slate-300 rounded-lg pl-2.5 pr-8 py-1 text-xs bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowResetPassword((prev) => !prev)}
+                                    title={showResetPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                  >
+                                    {showResetPassword ? (
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                </div>
                                 <button
                                   type="button"
                                   onClick={() => handleSaveResetPassword(u.id)}
@@ -2536,6 +2731,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
                                   onClick={() => {
                                     setResetPwdUserId(null);
                                     setResetPwdValue('');
+                                    setShowResetPassword(false);
                                   }}
                                   className="p-1 text-slate-400 hover:text-slate-700"
                                 >
@@ -2588,6 +2784,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
                                 onClick={() => {
                                   setResetPwdUserId(isResettingThis ? null : u.id);
                                   setResetPwdValue('');
+                                  setShowResetPassword(false);
                                 }}
                                 title="Reset kata sandi akun"
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-[#F59E0B] hover:text-white text-[#D97706] text-[11px] font-semibold transition"
@@ -2621,7 +2818,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
       {/* Modal Pop-Up Tambah Karyawan / Akun Pengelola */}
       {showCreateUserModal && (
         <div
-          onClick={() => setShowCreateUserModal(false)}
+          onClick={closeCreateUserModal}
           className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
         >
           <div
@@ -2641,7 +2838,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowCreateUserModal(false)}
+                  onClick={closeCreateUserModal}
                   className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="w-5 h-5" />
@@ -2682,14 +2879,30 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Kata Sandi Awal
                     </label>
-                    <input
-                      type="text"
-                      placeholder="Minimal 4 karakter"
-                      value={newUserPassword}
-                      onChange={(e) => setNewUserPassword(e.target.value)}
-                      className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-[#F8FAFC]"
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        type={showNewUserPassword ? 'text' : 'password'}
+                        minLength={4}
+                        autoComplete="new-password"
+                        placeholder="Minimal 4 karakter"
+                        value={newUserPassword}
+                        onChange={(e) => setNewUserPassword(e.target.value)}
+                        className="w-full border border-slate-300 rounded-xl pl-3.5 pr-9 py-2.5 text-sm bg-[#F8FAFC]"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewUserPassword((prev) => !prev)}
+                        title={showNewUserPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      >
+                        {showNewUserPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -2711,7 +2924,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowCreateUserModal(false)}
+                  onClick={closeCreateUserModal}
                   className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition"
                 >
                   Batal
@@ -2730,8 +2943,14 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
 
       {/* Modal Detail Tugas */}
       {selectedTask && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl border border-blue-200">
+        <div
+          onClick={() => setSelectedTask(null)}
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl border border-blue-200"
+          >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <div className="flex items-center gap-2">
