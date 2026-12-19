@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -23,6 +23,8 @@ import OperationalCalendar from './OperationalCalendar';
 
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
+
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 function normalizeScale(rec) {
   if (rec === 'weekly') return 'weekly';
@@ -54,6 +56,7 @@ function compressImageToDataUrl(file) {
 }
 
 function formatElapsedTimer(totalSeconds) {
+  if (!Number.isFinite(totalSeconds)) return '00:00';
   const safeSec = Math.max(0, Math.floor(totalSeconds));
   const hrs = Math.floor(safeSec / 3600);
   const mins = Math.floor((safeSec % 3600) / 60);
@@ -100,19 +103,30 @@ export default function StaffView({
   const [newTodoFreq, setNewTodoFreq] = useState('daily');
   const [todoFreqFilter, setTodoFreqFilter] = useState('all');
   const [savingTodo, setSavingTodo] = useState(false);
+  const [resettingTodos, setResettingTodos] = useState(false);
 
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [sendingFeedback, setSendingFeedback] = useState(false);
 
+  const togglingItemIdsRef = useRef(new Set());
+  const autoStartingTaskIdsRef = useRef(new Set());
+
+  const hasInProgressTask = useMemo(
+    () => tasks.some((t) => t.status === 'in_progress'),
+    [tasks]
+  );
+
   useEffect(() => {
+    if (currentTab !== 'tasks' || !hasInProgressTask) return;
+    setNowTick(Date.now());
     const interval = setInterval(() => {
       setNowTick(Date.now());
     }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [currentTab, hasInProgressTask]);
 
-  const fetchStaffData = async () => {
-    setLoading(true);
+  const fetchStaffData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const [tasksRes, todosRes, fbRes] = await Promise.all([
         api.get('/tasks'),
@@ -128,13 +142,13 @@ export default function StaffView({
         error: true,
       });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchStaffData();
-  }, []);
+  }, [fetchStaffData]);
 
   const handleOpenTaskFromCalendar = (task) => {
     setTaskViewTab(task.status === 'completed' ? 'history' : 'active');
@@ -147,12 +161,20 @@ export default function StaffView({
       error: false,
     });
     setTimeout(() => {
-      document.getElementById(`staff-task-${task.id}`)?.scrollIntoView({ behavior: 'smooth' });
-    }, 120);
+      document
+        .getElementById(`staff-task-${task.id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
   };
 
   const handleToggleChecklistItem = async (task, item) => {
+    if (task.status === 'completed' || togglingItemIdsRef.current.has(item.id)) {
+      return;
+    }
+
     const nextChecked = !item.is_checked;
+    togglingItemIdsRef.current.add(item.id);
+
     setTasks((prev) =>
       prev.map((t) =>
         t.id === task.id
@@ -171,28 +193,85 @@ export default function StaffView({
         is_checked: nextChecked,
       });
 
-      if (nextChecked && task.status === 'pending') {
-        await api.patch(`/tasks/${task.id}/status`, { status: 'in_progress' });
-        fetchStaffData();
+      if (
+        nextChecked &&
+        task.status === 'pending' &&
+        !autoStartingTaskIdsRef.current.has(task.id)
+      ) {
+        autoStartingTaskIdsRef.current.add(task.id);
+        try {
+          const statusRes = await api.patch(`/tasks/${task.id}/status`, {
+            status: 'in_progress',
+          });
+          const updated = statusRes.data?.data;
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.id === task.id
+                ? {
+                    ...t,
+                    status: updated?.status || 'in_progress',
+                    started_at: updated?.started_at || t.started_at || new Date().toISOString(),
+                    ...(updated?.risk_label ? { risk_label: updated.risk_label } : {}),
+                  }
+                : t
+            )
+          );
+          setNowTick(Date.now());
+        } finally {
+          autoStartingTaskIdsRef.current.delete(task.id);
+        }
       }
     } catch (err) {
       setNotice({
         text: err.response?.data?.message || 'Gagal memperbarui butir checklist.',
         error: true,
       });
-      fetchStaffData();
+      fetchStaffData({ silent: true });
+    } finally {
+      togglingItemIdsRef.current.delete(item.id);
     }
   };
 
   const handlePhotoUpload = async (taskId, file) => {
     if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      setNotice({
+        text: 'File harus berupa gambar (JPG, PNG, atau WebP).',
+        error: true,
+      });
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setNotice({
+        text: 'Ukuran file foto terlalu besar (maksimal 10 MB sebelum kompresi).',
+        error: true,
+      });
+      return;
+    }
+
     try {
       const compressedDataUrl = await compressImageToDataUrl(file);
       setPhotoDrafts((prev) => ({ ...prev, [taskId]: compressedDataUrl }));
-      setNotice({ text: 'Foto bukti siap dilampirkan saat menyelesaikan tugas.', error: false });
+      setNotice({
+        text: 'Foto bukti siap dilampirkan saat menyelesaikan tugas.',
+        error: false,
+      });
     } catch {
-      setNotice({ text: 'Gagal memproses file gambar. Gunakan format JPG/PNG.', error: true });
+      setNotice({
+        text: 'Gagal memproses file gambar. Gunakan format JPG/PNG.',
+        error: true,
+      });
     }
+  };
+
+  const handleClearPhotoDraft = (taskId) => {
+    setPhotoDrafts((prev) => {
+      if (!(taskId in prev)) return prev;
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
+    });
+    setNotice({ text: 'Draft foto bukti dihapus.', error: false });
   };
 
   const handleChangeTaskStatus = async (task, nextStatus) => {
@@ -214,6 +293,16 @@ export default function StaffView({
         status: nextStatus,
         proof_photo_url: photoDrafts[task.id] || task.proof_photo_url || null,
       });
+
+      if (nextStatus === 'completed') {
+        setPhotoDrafts((prev) => {
+          if (!(task.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[task.id];
+          return next;
+        });
+      }
+
       const autoNext = res.data?.data?.auto_created_next;
       setNotice({
         text:
@@ -224,10 +313,13 @@ export default function StaffView({
             : `Timer kerja dimulai untuk tugas "${task.title}".`,
         error: false,
       });
-      fetchStaffData();
+      fetchStaffData({ silent: true });
     } catch (err) {
       setNotice({
-        text: err.response?.data?.message || 'Gagal memperbarui status tugas.',
+        text:
+          err.response?.status === 413
+            ? 'Ukuran foto bukti terlalu besar (ditolak server). Coba unggah foto lain yang lebih kecil.'
+            : err.response?.data?.message || 'Gagal memperbarui status tugas.',
         error: true,
       });
     } finally {
@@ -245,7 +337,7 @@ export default function StaffView({
         frequency: newTodoFreq,
       });
       setNewTodoTitle('');
-      fetchStaffData();
+      fetchStaffData({ silent: true });
     } catch (err) {
       setNotice({
         text: err.response?.data?.message || 'Gagal menambah catatan mandiri.',
@@ -259,16 +351,17 @@ export default function StaffView({
   const handleToggleTodo = async (todo) => {
     try {
       await api.patch(`/todos/${todo.id}`, { is_done: !todo.is_done });
-      fetchStaffData();
+      fetchStaffData({ silent: true });
     } catch {
       setNotice({ text: 'Gagal memperbarui status catatan.', error: true });
+      fetchStaffData({ silent: true });
     }
   };
 
   const handleDeleteTodo = async (todoId) => {
     try {
       await api.delete(`/todos/${todoId}`);
-      fetchStaffData();
+      fetchStaffData({ silent: true });
     } catch {
       setNotice({ text: 'Gagal menghapus catatan.', error: true });
     }
@@ -276,8 +369,14 @@ export default function StaffView({
 
   const handleResetCompletedTodos = async () => {
     const completedItems = todos.filter((t) => t.is_done);
-    if (completedItems.length === 0) return;
+    if (completedItems.length === 0 || resettingTodos) return;
 
+    const confirmed = window.confirm(
+      `Reset ${completedItems.length} catatan mandiri yang sudah selesai kembali ke status aktif?`
+    );
+    if (!confirmed) return;
+
+    setResettingTodos(true);
     try {
       await Promise.all(
         completedItems.map((item) => api.patch(`/todos/${item.id}`, { is_done: false }))
@@ -286,9 +385,12 @@ export default function StaffView({
         text: `${completedItems.length} catatan mandiri berhasil di-reset kembali ke status aktif.`,
         error: false,
       });
-      fetchStaffData();
+      fetchStaffData({ silent: true });
     } catch {
       setNotice({ text: 'Gagal melakukan reset catatan mandiri.', error: true });
+      fetchStaffData({ silent: true });
+    } finally {
+      setResettingTodos(false);
     }
   };
 
@@ -307,7 +409,7 @@ export default function StaffView({
         text: 'Laporan kendala / masukan berhasil dikirim ke Admin.',
         error: false,
       });
-      fetchStaffData();
+      fetchStaffData({ silent: true });
     } catch (err) {
       setNotice({
         text: err.response?.data?.message || 'Gagal mengirim masukan.',
@@ -323,11 +425,11 @@ export default function StaffView({
       taskViewTab === 'history' ? t.status === 'completed' : t.status !== 'completed'
     );
     if (taskViewTab === 'history') {
-      return [...list].sort(
-        (a, b) =>
-          new Date(b.completed_at || b.due_at).getTime() -
-          new Date(a.completed_at || a.due_at).getTime()
-      );
+      const timeOf = (t) => {
+        const ms = new Date(t.completed_at || t.due_at).getTime();
+        return Number.isFinite(ms) ? ms : 0;
+      };
+      return [...list].sort((a, b) => timeOf(b) - timeOf(a));
     }
     return list;
   }, [tasks, taskViewTab]);
@@ -417,14 +519,19 @@ export default function StaffView({
     <div className="space-y-6">
       {notice.text && (
         <div
-          className={`p-3.5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-between shadow-xs ${
+          className={`p-3.5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-between gap-2 shadow-sm ${
             notice.error
               ? 'bg-red-50 text-red-700 border border-red-200'
               : 'bg-teal-50 text-[#0D9488] border border-teal-200'
           }`}
         >
           <span>{notice.text}</span>
-          <button onClick={() => setNotice({ text: '', error: false })}>
+          <button
+            type="button"
+            onClick={() => setNotice({ text: '', error: false })}
+            className="shrink-0"
+            aria-label="Tutup notifikasi"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -462,14 +569,21 @@ export default function StaffView({
               {completedTodosCount > 0 && (
                 <button
                   type="button"
+                  disabled={resettingTodos}
                   onClick={handleResetCompletedTodos}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-teal-50 border border-teal-200 text-[#0D9488] text-xs font-semibold hover:bg-[#0D9488] hover:text-white transition"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition disabled:opacity-60 ${
+                    darkMode
+                      ? 'bg-teal-950/60 border-teal-700/70 text-teal-300 hover:bg-[#0D9488] hover:text-white'
+                      : 'bg-teal-50 border-teal-200 text-[#0D9488] hover:bg-[#0D9488] hover:text-white'
+                  }`}
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset Selesai ({completedTodosCount})
+                  <RotateCcw className={`w-3.5 h-3.5 ${resettingTodos ? 'animate-spin' : ''}`} />
+                  {resettingTodos ? 'Mereset...' : `Reset Selesai (${completedTodosCount})`}
                 </button>
               )}
               <button
-                onClick={fetchStaffData}
+                type="button"
+                onClick={() => fetchStaffData()}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Catatan
@@ -499,7 +613,7 @@ export default function StaffView({
               <button
                 type="submit"
                 disabled={savingTodo}
-                className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition"
+                className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition disabled:opacity-60"
               >
                 <Plus className="w-4 h-4" /> Tambah
               </button>
@@ -527,7 +641,7 @@ export default function StaffView({
                   onClick={() => setTodoFreqFilter(pill.id)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
                     todoFreqFilter === pill.id
-                      ? 'bg-[#172554] text-white shadow-xs'
+                      ? 'bg-[#172554] text-white shadow-sm'
                       : 'bg-[#F4F8FD] text-slate-600 border border-blue-100 hover:bg-blue-50'
                   }`}
                 >
@@ -536,7 +650,12 @@ export default function StaffView({
               ))}
             </div>
 
-            {filteredTodos.length === 0 ? (
+            {loading && todos.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500 bg-[#F4F8FD] rounded-xl border border-blue-100">
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                Memuat catatan mandiri...
+              </div>
+            ) : filteredTodos.length === 0 ? (
               <p className="text-xs text-slate-500 text-center py-8 bg-[#F4F8FD] rounded-xl border border-blue-100">
                 Belum ada catatan mandiri pada kategori skala ini.
               </p>
@@ -586,7 +705,11 @@ export default function StaffView({
                       <button
                         type="button"
                         onClick={() => handleDeleteTodo(todo.id)}
-                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0"
+                        className={`p-2 rounded-lg transition shrink-0 ${
+                          darkMode
+                            ? 'text-slate-400 hover:text-red-300 hover:bg-red-950/70'
+                            : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                        }`}
                         title="Hapus catatan"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -630,7 +753,7 @@ export default function StaffView({
             <button
               type="submit"
               disabled={sendingFeedback}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-xs sm:text-sm font-semibold transition"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#172554] hover:bg-blue-950 text-white text-xs sm:text-sm font-semibold transition disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
               {sendingFeedback ? 'Mengirim...' : 'Kirim Laporan Sekarang'}
@@ -642,7 +765,12 @@ export default function StaffView({
               Riwayat Laporan & Balasan Admin ({feedbacks.length})
             </h2>
 
-            {feedbacks.length === 0 ? (
+            {loading && feedbacks.length === 0 ? (
+              <div className="flex items-center gap-2 text-xs text-slate-500 py-4">
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                Memuat riwayat laporan...
+              </div>
+            ) : feedbacks.length === 0 ? (
               <p className="text-xs text-slate-500">Belum ada laporan yang kamu kirimkan.</p>
             ) : (
               <div className="space-y-3">
@@ -653,7 +781,11 @@ export default function StaffView({
                       key={fb.id}
                       className={`p-4 rounded-xl border border-l-4 space-y-2 ${
                         isResolved
-                          ? 'border-teal-200 border-l-[#0D9488] bg-teal-50/30'
+                          ? darkMode
+                            ? 'border-teal-700/70 border-l-teal-400 bg-teal-950/30'
+                            : 'border-teal-200 border-l-[#0D9488] bg-teal-50/30'
+                          : darkMode
+                          ? 'border-slate-700 border-l-amber-400 bg-slate-800/40'
                           : 'border-slate-200 border-l-[#F59E0B] bg-[#F8FAFC]'
                       }`}
                     >
@@ -701,7 +833,8 @@ export default function StaffView({
             </div>
 
             <button
-              onClick={fetchStaffData}
+              type="button"
+              onClick={() => fetchStaffData()}
               className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Segarkan Tugas
@@ -710,13 +843,13 @@ export default function StaffView({
 
           {/* Sakelar Utama: Tugas Aktif vs Riwayat Selesai */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="inline-flex p-1 rounded-xl bg-white border border-blue-200 shadow-xs self-start">
+            <div className="inline-flex p-1 rounded-xl bg-white border border-blue-200 shadow-sm self-start">
               <button
                 type="button"
                 onClick={() => setTaskViewTab('active')}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
                   taskViewTab === 'active'
-                    ? 'bg-[#2563EB] text-white shadow-xs'
+                    ? 'bg-[#2563EB] text-white shadow-sm'
                     : 'text-slate-600 hover:bg-blue-50'
                 }`}
               >
@@ -738,7 +871,9 @@ export default function StaffView({
                 onClick={() => setTaskViewTab('history')}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${
                   taskViewTab === 'history'
-                    ? 'bg-[#0D9488] text-white shadow-xs'
+                    ? 'bg-[#0D9488] text-white shadow-sm'
+                    : darkMode
+                    ? 'text-slate-300 hover:bg-teal-950/70'
                     : 'text-slate-600 hover:bg-teal-50'
                 }`}
               >
@@ -779,7 +914,7 @@ export default function StaffView({
                   onClick={() => setTaskRecFilter(pill.id)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
                     taskRecFilter === pill.id
-                      ? 'bg-[#172554] text-white shadow-xs'
+                      ? 'bg-[#172554] text-white shadow-sm'
                       : 'bg-white text-slate-600 border border-blue-200 hover:bg-blue-50'
                   }`}
                 >
@@ -789,7 +924,12 @@ export default function StaffView({
             </div>
           </div>
 
-          {filteredTasks.length === 0 ? (
+          {loading && tasks.length === 0 ? (
+            <div className={`${CARD_CLASS} p-8 flex items-center justify-center gap-2 text-xs text-slate-500`}>
+              <RefreshCw className="w-4 h-4 animate-spin" />
+              Memuat daftar tugas...
+            </div>
+          ) : filteredTasks.length === 0 ? (
             <div className={`${CARD_CLASS} p-8 text-center text-xs text-slate-500 space-y-1`}>
               <p className="font-semibold text-slate-700">
                 {taskViewTab === 'active'
@@ -813,22 +953,29 @@ export default function StaffView({
 
                 const scheduledMs = new Date(task.scheduled_start).getTime();
                 const dueMs = new Date(task.due_at).getTime();
-                const fallbackTargetMin = Math.max(Math.round((dueMs - scheduledMs) / 60000), 15);
-                const targetMinutes = Number(task.estimated_duration_minutes) || fallbackTargetMin;
+                const hasValidWindow = Number.isFinite(scheduledMs) && Number.isFinite(dueMs);
+                const fallbackTargetMin = hasValidWindow
+                  ? Math.max(Math.round((dueMs - scheduledMs) / 60000), 15)
+                  : 30;
+                const rawEstimate = Number(task.estimated_duration_minutes);
+                const targetMinutes =
+                  Number.isFinite(rawEstimate) && rawEstimate > 0
+                    ? rawEstimate
+                    : fallbackTargetMin;
 
-                const startReferenceMs = task.started_at
-                  ? new Date(task.started_at).getTime()
-                  : scheduledMs;
+                const startedMs = task.started_at ? new Date(task.started_at).getTime() : NaN;
+                const completedMs = task.completed_at
+                  ? new Date(task.completed_at).getTime()
+                  : NaN;
+                const startReferenceMs = Number.isFinite(startedMs) ? startedMs : scheduledMs;
+
                 const elapsedSeconds =
-                  task.status === 'in_progress'
+                  task.status === 'in_progress' && Number.isFinite(startReferenceMs)
                     ? Math.max(0, (nowTick - startReferenceMs) / 1000)
-                    : task.status === 'completed' && task.started_at && task.completed_at
-                    ? Math.max(
-                        0,
-                        (new Date(task.completed_at).getTime() -
-                          new Date(task.started_at).getTime()) /
-                          1000
-                      )
+                    : task.status === 'completed' &&
+                      Number.isFinite(startedMs) &&
+                      Number.isFinite(completedMs)
+                    ? Math.max(0, (completedMs - startedMs) / 1000)
                     : 0;
 
                 const elapsedMinutes = elapsedSeconds / 60;
@@ -836,6 +983,7 @@ export default function StaffView({
                 const isNearTarget =
                   !isOverTarget && elapsedMinutes >= targetMinutes * 0.8;
 
+                const hasPhotoDraft = Boolean(photoDrafts[task.id]);
                 const previewPhoto = photoDrafts[task.id] || task.proof_photo_url;
                 const recBadge = getRecurrenceBadge(task.recurrence);
 
@@ -964,6 +1112,8 @@ export default function StaffView({
                               disabled={task.status === 'completed'}
                               onClick={() => handleToggleChecklistItem(task, item)}
                               className={`w-full p-2.5 rounded-xl border text-left text-xs flex items-start gap-2.5 transition ${
+                                task.status === 'completed' ? 'cursor-default' : ''
+                              } ${
                                 item.is_checked
                                   ? 'bg-teal-50/50 border-teal-200 text-slate-500'
                                   : 'bg-[#F8FAFC] border-slate-200 hover:border-[#2563EB] text-slate-800'
@@ -984,18 +1134,39 @@ export default function StaffView({
                         {/* Unggah Foto Bukti Penyelesaian */}
                         {task.status !== 'completed' && (
                           <div className="pt-1 space-y-2">
-                            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-blue-300 bg-[#F4F8FD] hover:bg-blue-50 text-[#2563EB] text-xs font-semibold cursor-pointer transition">
-                              <Camera className="w-4 h-4" />
-                              <span>
-                                {previewPhoto ? 'Ganti Foto Bukti Kerja' : 'Unggah Foto Bukti Kerja'}
-                              </span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => handlePhotoUpload(task.id, e.target.files?.[0])}
-                              />
-                            </label>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-blue-300 bg-[#F4F8FD] hover:bg-blue-50 text-[#2563EB] text-xs font-semibold cursor-pointer transition">
+                                <Camera className="w-4 h-4" />
+                                <span>
+                                  {previewPhoto ? 'Ganti Foto Bukti Kerja' : 'Unggah Foto Bukti Kerja'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    handlePhotoUpload(task.id, file);
+                                  }}
+                                />
+                              </label>
+
+                              {hasPhotoDraft && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleClearPhotoDraft(task.id)}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                                    darkMode
+                                      ? 'border-red-700/70 bg-red-950/50 text-red-300 hover:bg-red-950/80'
+                                      : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100'
+                                  }`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  Hapus Draft
+                                </button>
+                              )}
+                            </div>
 
                             {previewPhoto && (
                               <img
@@ -1029,7 +1200,7 @@ export default function StaffView({
                           type="button"
                           disabled={updatingTaskId === task.id}
                           onClick={() => handleChangeTaskStatus(task, 'in_progress')}
-                          className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                          className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-60"
                         >
                           <Play className="w-4 h-4" /> Mulai Kerjakan
                         </button>
@@ -1040,7 +1211,7 @@ export default function StaffView({
                           type="button"
                           disabled={updatingTaskId === task.id}
                           onClick={() => handleChangeTaskStatus(task, 'completed')}
-                          className="w-full py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                          className="w-full py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-60"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           {updatingTaskId === task.id

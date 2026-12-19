@@ -172,3 +172,20 @@
   color: #f8fafc !important;
   border-color: #334155 !important;
 }
+
+/* Opsional: cegah flash hover terang & jaga aksen garis kiri (palet utama tetap asli) */
+.dark-theme .hover\:bg-teal-50:hover {
+  background-color: rgba(13, 148, 136, 0.22) !important;
+}
+
+.dark-theme .hover\:bg-red-50:hover {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+}
+
+.dark-theme .border-l-\[\#0D9488\] {
+  border-left-color: #14b8a6 !important;
+}
+
+.dark-theme .border-l-\[\#F59E0B\] {
+  border-left-color: #f59e0b !important;
+}
