@@ -25,10 +25,10 @@ import api from '../api';
 const HOLOGRAM_MODULES = [
   {
     id: 'kardio-monitor',
-    pill: 'LIVE MONITOR',
+    pill: 'LIVE\nMONITOR',
     category: 'OPERASIONAL HARIAN • SHIFT PAGI',
     title: 'Monitoring Kebersihan Area Kardio & Treadmill',
-    subtitle: 'Pelacakan checklist real-time, disinfeksi alat & status On Track',
+    subtitle: 'Pantau checklist, disinfeksi alat & status On Track',
     icon: ClipboardCheck,
     summary:
       'Memantau penyelesaian langkah pembersihan lantai karet treadmill, sepeda statis, dan sterilisasi konsol layar sebelum jam ramai pengunjung.',
@@ -40,10 +40,10 @@ const HOLOGRAM_MODULES = [
   },
   {
     id: 'ai-risk',
-    pill: 'AI RISK ENGINE',
+    pill: 'AI RISK\nENGINE',
     category: 'PREDIKSI KETERLAMBATAN AI',
     title: 'Deteksi Dini Status Need Attention & At Risk',
-    subtitle: 'Klasifikasi otomatis sisa waktu vs progres checklist lapangan',
+    subtitle: 'Klasifikasi otomatis sisa waktu vs progres checklist',
     icon: ShieldAlert,
     summary:
       'Model Machine Learning membandingkan rasio waktu berjalan dengan persentase langkah checklist yang sudah dicentang untuk mencegah keterlambatan.',
@@ -55,10 +55,10 @@ const HOLOGRAM_MODULES = [
   },
   {
     id: 'proof-photo',
-    pill: 'VERIFIKASI BUKTI',
+    pill: 'VERIFIKASI\nBUKTI',
     category: 'LAPORAN STAF LAPANGAN',
     title: 'Unggah Foto Bukti Penyelesaian Tugas',
-    subtitle: 'Dokumentasi visual hasil sanitasi ruang ganti, loker & zona beban',
+    subtitle: 'Dokumentasi sanitasi ruang ganti, loker & zona beban',
     icon: Camera,
     summary:
       'Staf lapangan dapat melampirkan foto bukti langsung dari ponsel saat menekan Tandai Selesai agar Admin dapat memverifikasi hasil kerja.',
@@ -70,10 +70,10 @@ const HOLOGRAM_MODULES = [
   },
   {
     id: 'smart-template',
-    pill: 'SMART TEMPLATE',
+    pill: 'SMART\nTEMPLATE',
     category: 'PENJADWALAN TERSTRUKTUR',
     title: 'Template Checklist & Estimasi Durasi Kerja',
-    subtitle: 'Standarisasi langkah kerja OB dan pembagian jadwal tiap shift',
+    subtitle: 'Standarisasi langkah kerja OB & jadwal tiap shift',
     icon: Clock,
     summary:
       'Admin dapat menyusun template checklist sekali saja lengkap dengan target estimasi menit pengerjaan, lalu menugaskannya berulang kali.',
@@ -85,10 +85,10 @@ const HOLOGRAM_MODULES = [
   },
   {
     id: 'ai-summary',
-    pill: 'RINGKASAN AI',
+    pill: 'RINGKASAN\nAI',
     category: 'ANALISIS & EVALUASI ADMIN',
     title: 'Ringkasan Operasional Harian & Durasi Aktual',
-    subtitle: 'Evaluasi perbandingan waktu nyata vs target template & ekspor CSV',
+    subtitle: 'Evaluasi durasi aktual vs target & ekspor CSV',
     icon: BarChart3,
     summary:
       'Generative AI menyusun ringkasan status seluruh tugas hari ini beserta rekomendasi penyesuaian jadwal bagi pengelola Gymnasyum.',
@@ -434,7 +434,7 @@ export default function LandingPage({ darkMode, onToggleDarkMode, onEnterLogin }
                     transition:
                       'transform 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms ease, filter 500ms ease, box-shadow 500ms ease',
                   }}
-                  className={`${isOuter ? 'hidden lg:block' : 'block'} absolute w-[92%] sm:w-[540px] md:w-[600px] rounded-3xl p-6 sm:p-8 cursor-pointer select-none ${
+                  className={`${isOuter ? 'hidden lg:block' : 'block'} absolute w-[92%] sm:w-[540px] md:w-[600px] rounded-3xl p-5 sm:p-8 cursor-pointer select-none ${
                     isDark
                       ? isCenter
                         ? 'bg-[#1E293B] border-2 border-blue-500/70 shadow-[0_24px_60px_rgba(15,23,42,0.75)]'
@@ -444,24 +444,28 @@ export default function LandingPage({ darkMode, onToggleDarkMode, onEnterLogin }
                       : 'bg-white border border-blue-200/80 shadow-md hover:opacity-90'
                   }`}
                 >
-                  <div className="flex items-center gap-5 sm:gap-7">
-                    {/* Kotak Ikon Kiri — Menyatu Halus di Mode Gelap maupun Mode Terang */}
+                  <div className="flex items-center gap-4 sm:gap-7">
+                    {/* Kotak Ikon Kiri — Border Tegas & Pill Seragam 2 Baris Rata Tengah */}
                     <div
-                      className={`w-24 h-24 sm:w-32 sm:h-32 rounded-2xl border flex flex-col items-center justify-center shrink-0 px-2 ${
+                      className={`w-28 h-28 sm:w-[132px] sm:h-[132px] rounded-2xl border-2 flex flex-col items-center justify-center gap-2 sm:gap-2.5 shrink-0 px-2 sm:px-2.5 py-2 sm:py-2.5 ${
                         isDark
-                          ? 'bg-gradient-to-br from-[#0F172A] via-[#172554]/85 to-[#0B1120] border-blue-500/30 shadow-[inset_0_0_24px_rgba(59,130,246,0.12)]'
-                          : 'bg-gradient-to-br from-blue-50 to-teal-50/70 border-blue-100'
+                          ? isCenter
+                            ? 'bg-gradient-to-br from-[#0F172A] via-[#172554] to-[#0B1120] border-blue-400/50 shadow-[inset_0_0_24px_rgba(59,130,246,0.18),0_4px_14px_rgba(2,6,23,0.45)]'
+                            : 'bg-gradient-to-br from-[#0F172A] via-[#172554]/85 to-[#0B1120] border-blue-500/30 shadow-[inset_0_0_20px_rgba(59,130,246,0.12)]'
+                          : isCenter
+                          ? 'bg-gradient-to-br from-blue-100/90 via-blue-50 to-teal-50 border-blue-300 shadow-[0_4px_12px_rgba(37,99,235,0.12)]'
+                          : 'bg-gradient-to-br from-blue-50 to-teal-50/70 border-blue-200 shadow-2xs'
                       }`}
                     >
                       <Icon
-                        className={`w-9 h-9 sm:w-11 sm:h-11 stroke-[2] ${
+                        className={`w-8 h-8 sm:w-10 sm:h-10 stroke-[2.25] shrink-0 ${
                           isDark ? 'text-blue-400' : 'text-[#2563EB]'
                         }`}
                       />
                       <span
-                        className={`mt-2.5 px-2.5 py-0.5 rounded-md text-[9px] sm:text-[10px] font-extrabold tracking-wider uppercase shadow-2xs ${
+                        className={`w-full min-h-[30px] sm:min-h-[34px] px-1.5 sm:px-2 py-1 rounded-lg flex items-center justify-center text-center whitespace-pre-line text-[8.5px] sm:text-[10px] font-extrabold tracking-wide leading-[1.2] uppercase shadow-sm ${
                           isDark
-                            ? 'bg-[#1D4ED8] text-blue-50 border border-blue-400/30'
+                            ? 'bg-[#1D4ED8] text-blue-50 border border-blue-400/40'
                             : 'bg-[#2563EB] text-white'
                         }`}
                       >
@@ -479,14 +483,14 @@ export default function LandingPage({ darkMode, onToggleDarkMode, onEnterLogin }
                         {mod.category}
                       </p>
                       <h2
-                        className={`text-lg sm:text-2xl font-extrabold leading-snug line-clamp-2 ${
+                        className={`text-base sm:text-2xl font-extrabold leading-snug line-clamp-2 ${
                           isDark ? 'text-white' : 'text-[#172554]'
                         }`}
                       >
                         {mod.title}
                       </h2>
                       <p
-                        className={`text-xs sm:text-sm line-clamp-2 ${
+                        className={`text-xs sm:text-sm leading-relaxed line-clamp-2 text-balance ${
                           isDark ? 'text-slate-300' : 'text-slate-500'
                         }`}
                       >
