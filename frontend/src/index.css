@@ -127,7 +127,7 @@
   color: #d8b4fe !important;
 }
 
-/* Warna Garis Tepi (Border) di Mode Gelap */
+/* Warna Garis Tepi (Border) & Ring di Mode Gelap */
 .dark-theme .border-blue-200,
 .dark-theme .border-blue-200\/90,
 .dark-theme .border-blue-200\/80,
@@ -155,25 +155,31 @@
   border-color: rgba(192, 132, 252, 0.35) !important;
 }
 
+.dark-theme .ring-amber-200 {
+  --tw-ring-color: rgba(251, 191, 36, 0.4) !important;
+}
+
 .dark-theme .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
   border-color: #334155 !important;
 }
 
+/* Hover States agar Tidak Flash Terang di Mode Gelap */
 .dark-theme .hover\:bg-blue-50\/60:hover,
 .dark-theme .hover\:bg-blue-50:hover,
-.dark-theme tr:hover {
+.dark-theme tbody tr:hover {
   background-color: rgba(37, 99, 235, 0.14) !important;
 }
 
-.dark-theme input,
-.dark-theme select,
-.dark-theme textarea {
-  background-color: #0f172a !important;
-  color: #f8fafc !important;
-  border-color: #334155 !important;
+.dark-theme .hover\:bg-blue-100\/70:hover {
+  background-color: rgba(37, 99, 235, 0.28) !important;
 }
 
-/* Opsional: cegah flash hover terang & jaga aksen garis kiri (palet utama tetap asli) */
+.dark-theme .hover\:bg-slate-100:hover,
+.dark-theme .hover\:bg-slate-200:hover,
+.dark-theme .hover\:bg-slate-200\/60:hover {
+  background-color: #334155 !important;
+}
+
 .dark-theme .hover\:bg-teal-50:hover {
   background-color: rgba(13, 148, 136, 0.22) !important;
 }
@@ -182,6 +188,21 @@
   background-color: rgba(239, 68, 68, 0.2) !important;
 }
 
+/* Form Input & Placeholder */
+.dark-theme input,
+.dark-theme select,
+.dark-theme textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+.dark-theme input::placeholder,
+.dark-theme textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Jaga Aksen Garis Kiri */
 .dark-theme .border-l-\[\#0D9488\] {
   border-left-color: #14b8a6 !important;
 }

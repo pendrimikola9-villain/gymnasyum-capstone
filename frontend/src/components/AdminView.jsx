@@ -39,7 +39,10 @@ import api from '../api';
 import { formatDateTime } from '../utils/dateFormat';
 import OperationalCalendar from './OperationalCalendar';
 
-const AI_SERVICE_URL = import.meta.env.VITE_AI_API_URL || 'http://127.0.0.1:8000';
+const RAW_AI_SERVICE_URL = (import.meta.env.VITE_AI_API_URL || '').trim().replace(/\/+$/, '');
+const AI_SERVICE_URL =
+  RAW_AI_SERVICE_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '');
+
 const CARD_CLASS =
   'bg-white rounded-2xl border border-blue-200/90 shadow-[0_4px_20px_rgba(23,37,84,0.06)] transition-all duration-300 hover:shadow-[0_10px_28px_rgba(37,99,235,0.10)]';
 
@@ -70,6 +73,8 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     last_updated: null,
   });
   const [dsInsights, setDsInsights] = useState(null);
+  const [dsLoading, setDsLoading] = useState(false);
+  const [dsError, setDsError] = useState(''); // 'unconfigured' | 'unreachable' | ''
   const [feedbacks, setFeedbacks] = useState([]);
   const [replyDrafts, setReplyDrafts] = useState({});
   const [sendingReplyId, setSendingReplyId] = useState(null);
@@ -136,7 +141,9 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
       ]);
 
       setTasks(tasksRes.data.data || []);
-      setSummaryData(summaryRes.data.data);
+      if (summaryRes.data?.data) {
+        setSummaryData(summaryRes.data.data);
+      }
       const metaPayload = metaRes.data.data || { staffs: [], categories: [], templates: [] };
       setMeta(metaPayload);
       setFeedbacks(fbRes.data.data || []);
@@ -167,11 +174,22 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
   };
 
   const fetchDsInsights = async () => {
+    if (!AI_SERVICE_URL) {
+      setDsInsights(null);
+      setDsError('unconfigured');
+      return;
+    }
+
+    setDsLoading(true);
+    setDsError('');
     try {
       const res = await axios.get(`${AI_SERVICE_URL}/ds-insights`);
-      setDsInsights(res.data.data);
+      setDsInsights(res.data?.data || null);
     } catch {
       setDsInsights(null);
+      setDsError('unreachable');
+    } finally {
+      setDsLoading(false);
     }
   };
 
@@ -179,6 +197,18 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     fetchAllData();
     fetchDsInsights();
   }, []);
+
+  useEffect(() => {
+    if (!selectedTask && !showCreateUserModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (selectedTask) setSelectedTask(null);
+        if (showCreateUserModal) setShowCreateUserModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedTask, showCreateUserModal]);
 
   const handleQuickScheduleFromCalendar = (dateKey) => {
     if (dateKey) {
@@ -226,10 +256,11 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
       const oneDayMs = 24 * 60 * 60 * 1000;
       const nextStart = new Date(new Date(task.scheduled_start).getTime() + oneDayMs).toISOString();
       const nextDue = new Date(new Date(task.due_at).getTime() + oneDayMs).toISOString();
-      const isAdhoc = task.category_name === 'Lainnya / Tugas Dadakan';
+      const resolvedTemplateId = task.template_id || meta.templates[0]?.id;
+      const isAdhoc = task.category_name === 'Lainnya / Tugas Dadakan' || !resolvedTemplateId;
 
       await api.post('/tasks', {
-        template_id: isAdhoc ? 'other' : Number(task.template_id || meta.templates[0]?.id),
+        template_id: isAdhoc ? 'other' : Number(resolvedTemplateId),
         assigned_to: Number(task.assigned_to),
         title: task.title,
         recurrence: normalizeScale(task.recurrence),
@@ -412,9 +443,9 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
     const rows = filteredTasks.map((t) => [
       t.id,
       `"${(t.title || '').replace(/"/g, '""')}"`,
-      `"${t.category_name || '-'}"`,
+      `"${(t.category_name || '-').replace(/"/g, '""')}"`,
       `"${getRecurrenceBadge(t.recurrence).label}"`,
-      `"${t.staff_name || '-'}"`,
+      `"${(t.staff_name || '-').replace(/"/g, '""')}"`,
       `"${formatDateTime(t.scheduled_start)}"`,
       `"${formatDateTime(t.due_at)}"`,
       `"${formatDateTime(t.completed_at)}"`,
@@ -1975,7 +2006,11 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
               </p>
             </div>
             <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-[#2563EB] border border-blue-200">
-              Dataset Bersih: {dsInsights?.dataset_size || 449} Tugas
+              {dsInsights?.dataset_size
+                ? `Dataset Bersih: ${dsInsights.dataset_size} Tugas`
+                : dsLoading
+                ? 'Memuat Dataset...'
+                : 'Dataset Belum Terhubung'}
             </span>
           </div>
 
@@ -2003,7 +2038,7 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
                 <div className="rounded-2xl p-5 bg-gradient-to-br from-[#172554] to-slate-800 text-white shadow-md hover:-translate-y-1 transition-all duration-300">
                   <p className="text-xs font-semibold text-blue-200 uppercase">Kategori Dipantau</p>
                   <p className="text-3xl font-extrabold mt-2">
-                    {dsInsights.by_category?.length || 2}
+                    {dsInsights.by_category?.length ?? 0}
                   </p>
                   <p className="text-[11px] text-blue-200 mt-1">Cleaning, Alat & Tugas Dadakan</p>
                 </div>
@@ -2230,9 +2265,30 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
                   );
                 })}
               </div>
+            ) : dsError === 'unconfigured' ? (
+              <p className="text-xs text-slate-500">
+                Layanan analitik AI belum dikonfigurasi (variabel VITE_AI_API_URL belum diatur).
+              </p>
+            ) : dsLoading ? (
+              <p className="text-xs text-slate-500">
+                Memuat data perbandingan durasi...
+              </p>
+            ) : dsError === 'unreachable' ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  Gagal terhubung ke layanan analitik AI ({AI_SERVICE_URL}). Pastikan service FastAPI aktif dan CORS sudah diizinkan.
+                </span>
+                <button
+                  type="button"
+                  onClick={fetchDsInsights}
+                  className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition"
+                >
+                  Coba Lagi
+                </button>
+              </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Data perbandingan durasi sedang dimuat atau layanan Python FastAPI di port 8000 belum aktif.
+                Data perbandingan durasi belum tersedia.
               </p>
             )}
           </div>
@@ -2730,8 +2786,14 @@ export default function AdminView({ user: currentUser, activeTab, setActiveTab, 
 
       {/* Modal Detail Tugas */}
       {selectedTask && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl border border-blue-200">
+        <div
+          onClick={() => setSelectedTask(null)}
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl border border-blue-200"
+          >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <div className="flex items-center gap-2">

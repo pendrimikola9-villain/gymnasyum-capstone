@@ -100,13 +100,27 @@ const HOLOGRAM_MODULES = [
   },
 ];
 
-export default function LandingPage({ onEnterLogin }) {
-  const [isDark, setIsDark] = useState(() => {
+export default function LandingPage({ darkMode, onToggleDarkMode, onEnterLogin }) {
+  // Fallback lokal hanya dipakai jika komponen dirender tanpa prop dari App.jsx
+  const [localDark, setLocalDark] = useState(() => {
     if (typeof window === 'undefined') return false;
-    const saved = localStorage.getItem('theme') || localStorage.getItem('gymnasyum_theme');
-    if (saved) return saved === 'dark';
-    return document.documentElement.classList.contains('dark');
+    return localStorage.getItem('gymnasyum_theme') === 'dark';
   });
+
+  const isDark = typeof darkMode === 'boolean' ? darkMode : localDark;
+
+  const handleToggleTheme = () => {
+    if (typeof onToggleDarkMode === 'function') {
+      onToggleDarkMode();
+    } else {
+      setLocalDark((prev) => {
+        const next = !prev;
+        localStorage.setItem('gymnasyum_theme', next ? 'dark' : 'light');
+        localStorage.removeItem('theme');
+        return next;
+      });
+    }
+  };
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -119,18 +133,6 @@ export default function LandingPage({ onEnterLogin }) {
   const [sending, setSending] = useState(false);
   const [feedbackAlert, setFeedbackAlert] = useState({ text: '', error: false });
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const nextTheme = isDark ? 'dark' : 'light';
-    localStorage.setItem('theme', nextTheme);
-    localStorage.setItem('gymnasyum_theme', nextTheme);
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDark]);
-
   const total = HOLOGRAM_MODULES.length;
 
   useEffect(() => {
@@ -140,6 +142,15 @@ export default function LandingPage({ onEnterLogin }) {
     }, 4500);
     return () => clearInterval(timer);
   }, [isPaused, detailCard, total]);
+
+  useEffect(() => {
+    if (!detailCard) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setDetailCard(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [detailCard]);
 
   const handlePrev = () => setActiveIndex((prev) => (prev - 1 + total) % total);
   const handleNext = () => setActiveIndex((prev) => (prev + 1) % total);
@@ -166,7 +177,7 @@ export default function LandingPage({ onEnterLogin }) {
           label: 'Need Attention',
           cls: isDark
             ? 'bg-amber-950/70 text-amber-300 border-amber-700/60'
-            : 'bg-amber-50 text-[#F59E0B] border-amber-200',
+            : 'bg-amber-50 text-[#D97706] border-amber-200',
         }
       : {
           label: 'At Risk',
@@ -204,34 +215,52 @@ export default function LandingPage({ onEnterLogin }) {
   return (
     <div
       className={`min-h-screen flex flex-col relative overflow-x-hidden transition-colors duration-300 ${
-        isDark ? 'bg-[#0F172A] text-slate-100' : 'bg-[#EEF4FB] text-slate-800'
+        isDark ? 'bg-[#0B1120] text-slate-100' : 'bg-[#F8FAFC] text-slate-800'
       }`}
     >
-      {/* Ambient Glow Lembut Biru & Teal di Bagian Atas + Belakang Hologram */}
+      {/* Ambient Glow Lembut Biru & Teal */}
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 h-[760px] ${
           isDark
-            ? 'bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.20),rgba(13,148,136,0.08)_45%,transparent_75%)]'
-            : 'bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.14),rgba(13,148,136,0.06)_45%,transparent_75%)]'
+            ? 'bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.14),rgba(13,148,136,0.06)_45%,transparent_75%)]'
+            : 'bg-[radial-gradient(ellipse_at_50%_18%,rgba(37,99,235,0.10),rgba(13,148,136,0.05)_45%,transparent_75%)]'
         }`}
       />
 
-      {/* Navbar Navy (#172554) */}
-      <header className="sticky top-0 z-30 bg-[#172554] text-white shadow-sm border-b border-blue-900">
+      {/* Navbar: Gelap Teduh (#0F172A) saat Mode Gelap, Navy (#172554) saat Mode Terang */}
+      <header
+        className={`sticky top-0 z-30 border-b transition-colors duration-300 ${
+          isDark
+            ? 'bg-[#0F172A]/95 backdrop-blur-md text-slate-100 border-slate-800 shadow-[0_4px_20px_rgba(2,6,23,0.45)]'
+            : 'bg-[#172554] text-white border-blue-900 shadow-sm'
+        }`}
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-[#2563EB] text-white shadow-sm">
+            <div
+              className={`p-2 rounded-xl shadow-sm ${
+                isDark
+                  ? 'bg-[#1E3A8A] text-blue-200 border border-blue-700/40'
+                  : 'bg-[#2563EB] text-white'
+              }`}
+            >
               <Dumbbell className="w-5 h-5" />
             </div>
             <div>
               <span className="font-bold text-base sm:text-lg tracking-tight block leading-none">
                 Gymnasyum
               </span>
-              <span className="text-[11px] text-blue-200">Operational Task Monitor</span>
+              <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-blue-200'}`}>
+                Operational Task Monitor
+              </span>
             </div>
           </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-blue-100">
+          <nav
+            className={`hidden md:flex items-center gap-6 text-xs font-medium ${
+              isDark ? 'text-slate-300' : 'text-blue-100'
+            }`}
+          >
             <a href="#modul-hologram" className="hover:text-white transition">Modul Sistem</a>
             <a href="#simulasi" className="hover:text-white transition">Simulasi Checklist</a>
             <a href="#fitur" className="hover:text-white transition">Fitur Utama</a>
@@ -241,19 +270,28 @@ export default function LandingPage({ onEnterLogin }) {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setIsDark((prev) => !prev)}
+              onClick={handleToggleTheme}
               aria-label={isDark ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'}
               title={isDark ? 'Mode Terang' : 'Mode Gelap'}
-              className="p-2 rounded-xl bg-blue-950/70 hover:bg-blue-900 text-blue-100 hover:text-white border border-blue-800/80 transition cursor-pointer"
+              className={`p-2 rounded-xl border transition cursor-pointer ${
+                isDark
+                  ? 'bg-slate-800/80 hover:bg-slate-700 text-amber-300 border-slate-700'
+                  : 'bg-blue-950/70 hover:bg-blue-900 text-blue-100 hover:text-white border-blue-800/80'
+              }`}
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <span className="h-5 w-px bg-blue-800/80" aria-hidden="true" />
+            <span
+              className={`h-5 w-px ${isDark ? 'bg-slate-700' : 'bg-blue-800/80'}`}
+              aria-hidden="true"
+            />
 
             <button
               onClick={onEnterLogin}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer"
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer ${
+                isDark ? 'bg-[#1D4ED8] hover:bg-[#2563EB]' : 'bg-[#2563EB] hover:bg-blue-500'
+              }`}
             >
               Masuk / Daftar <ArrowRight className="w-4 h-4" />
             </button>
@@ -267,8 +305,8 @@ export default function LandingPage({ onEnterLogin }) {
           <span
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold shadow-2xs ${
               isDark
-                ? 'bg-[#1E293B] border-blue-800/70 text-blue-300'
-                : 'bg-white/90 border-blue-200 text-[#2563EB]'
+                ? 'bg-[#111827] border-slate-700 text-blue-300'
+                : 'bg-white border-blue-200 text-[#2563EB]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" /> Sistem Monitoring Operasional & Checklist Harian
@@ -294,7 +332,11 @@ export default function LandingPage({ onEnterLogin }) {
           <div className="pt-1 flex flex-wrap justify-center gap-3">
             <button
               onClick={onEnterLogin}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-600/25 transition transform hover:-translate-y-0.5 cursor-pointer"
+              className={`flex items-center gap-2 px-6 py-3 rounded-xl text-white font-semibold text-sm shadow-md transition transform hover:-translate-y-0.5 cursor-pointer ${
+                isDark
+                  ? 'bg-[#1D4ED8] hover:bg-[#2563EB] shadow-blue-950/50'
+                  : 'bg-[#2563EB] hover:bg-blue-700 shadow-blue-600/25'
+              }`}
             >
               Mulai Gunakan Aplikasi <ArrowRight className="w-4 h-4" />
             </button>
@@ -302,7 +344,7 @@ export default function LandingPage({ onEnterLogin }) {
               href="#simulasi"
               className={`px-6 py-3 rounded-xl font-semibold text-sm border transition shadow-2xs ${
                 isDark
-                  ? 'bg-[#1E293B] hover:bg-slate-800 text-slate-100 border-slate-700'
+                  ? 'bg-[#111827] hover:bg-slate-800 text-slate-100 border-slate-700'
                   : 'bg-white hover:bg-blue-50/70 text-[#172554] border-blue-200'
               }`}
             >
@@ -312,7 +354,7 @@ export default function LandingPage({ onEnterLogin }) {
         </div>
       </section>
 
-      {/* ==================== HOLOGRAM 3D CAROUSEL DENGAN AMBIENT GLOW ==================== */}
+      {/* ==================== HOLOGRAM 3D CAROUSEL ==================== */}
       <section
         id="modul-hologram"
         onMouseEnter={() => setIsPaused(true)}
@@ -323,13 +365,12 @@ export default function LandingPage({ onEnterLogin }) {
         <div
           className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] sm:w-[680px] h-[240px] rounded-full blur-3xl ${
             isDark
-              ? 'bg-gradient-to-r from-[#2563EB]/25 via-[#0D9488]/15 to-[#2563EB]/25'
-              : 'bg-gradient-to-r from-[#2563EB]/20 via-[#0D9488]/15 to-[#2563EB]/20'
+              ? 'bg-gradient-to-r from-[#2563EB]/18 via-[#0D9488]/12 to-[#2563EB]/18'
+              : 'bg-gradient-to-r from-[#2563EB]/15 via-[#0D9488]/10 to-[#2563EB]/15'
           }`}
         />
 
         <div className="relative max-w-6xl mx-auto">
-          {/* Panggung 5 Kartu 3D dengan Kedalaman Rapi */}
           <div className="relative h-[250px] sm:h-[285px] flex items-center justify-center">
             {HOLOGRAM_MODULES.map((mod, idx) => {
               const offset = getRelativeOffset(idx);
@@ -379,7 +420,8 @@ export default function LandingPage({ onEnterLogin }) {
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
                       if (isCenter) setDetailCard(mod);
                       else setActiveIndex(idx);
                     }
@@ -395,19 +437,19 @@ export default function LandingPage({ onEnterLogin }) {
                   className={`${isOuter ? 'hidden lg:block' : 'block'} absolute w-[92%] sm:w-[540px] md:w-[600px] rounded-3xl p-6 sm:p-8 cursor-pointer select-none ${
                     isDark
                       ? isCenter
-                        ? 'bg-[#1E293B] border-2 border-[#3B82F6] shadow-[0_24px_60px_rgba(37,99,235,0.28)]'
-                        : 'bg-[#1E293B] border border-slate-700/90 shadow-md hover:opacity-90'
+                        ? 'bg-[#1E293B] border-2 border-blue-500/70 shadow-[0_24px_60px_rgba(15,23,42,0.75)]'
+                        : 'bg-[#111827] border border-slate-800 shadow-md hover:opacity-90'
                       : isCenter
-                      ? 'bg-white border-2 border-[#2563EB] shadow-[0_24px_60px_rgba(37,99,235,0.18)]'
+                      ? 'bg-white border-2 border-[#2563EB] shadow-[0_24px_60px_rgba(37,99,235,0.16)]'
                       : 'bg-white border border-blue-200/80 shadow-md hover:opacity-90'
                   }`}
                 >
                   <div className="flex items-center gap-5 sm:gap-7">
-                    {/* Kotak Ikon Kiri dengan Lencana Pill */}
+                    {/* Kotak Ikon Kiri — Menyatu Halus di Mode Gelap maupun Mode Terang */}
                     <div
                       className={`w-24 h-24 sm:w-32 sm:h-32 rounded-2xl border flex flex-col items-center justify-center shrink-0 px-2 ${
                         isDark
-                          ? 'bg-gradient-to-br from-blue-950/90 to-slate-900 border-blue-800/60'
+                          ? 'bg-gradient-to-br from-[#0F172A] via-[#172554]/85 to-[#0B1120] border-blue-500/30 shadow-[inset_0_0_24px_rgba(59,130,246,0.12)]'
                           : 'bg-gradient-to-br from-blue-50 to-teal-50/70 border-blue-100'
                       }`}
                     >
@@ -416,7 +458,13 @@ export default function LandingPage({ onEnterLogin }) {
                           isDark ? 'text-blue-400' : 'text-[#2563EB]'
                         }`}
                       />
-                      <span className="mt-2.5 px-2.5 py-0.5 rounded-md bg-[#2563EB] text-white text-[9px] sm:text-[10px] font-extrabold tracking-wider uppercase shadow-2xs">
+                      <span
+                        className={`mt-2.5 px-2.5 py-0.5 rounded-md text-[9px] sm:text-[10px] font-extrabold tracking-wider uppercase shadow-2xs ${
+                          isDark
+                            ? 'bg-[#1D4ED8] text-blue-50 border border-blue-400/30'
+                            : 'bg-[#2563EB] text-white'
+                        }`}
+                      >
                         {mod.pill}
                       </span>
                     </div>
@@ -460,7 +508,7 @@ export default function LandingPage({ onEnterLogin }) {
                 aria-label="Kartu sebelumnya"
                 className={`w-10 h-10 rounded-full border flex items-center justify-center shadow-sm transition cursor-pointer ${
                   isDark
-                    ? 'bg-[#1E293B] hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-blue-400'
+                    ? 'bg-[#111827] hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-blue-400'
                     : 'bg-white hover:bg-blue-50 border-blue-200 text-slate-700 hover:text-[#2563EB]'
                 }`}
               >
@@ -476,7 +524,9 @@ export default function LandingPage({ onEnterLogin }) {
                     onClick={() => setActiveIndex(i)}
                     className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
                       i === activeIndex
-                        ? 'w-8 bg-[#2563EB]'
+                        ? isDark
+                          ? 'w-8 bg-blue-500'
+                          : 'w-8 bg-[#2563EB]'
                         : isDark
                         ? 'w-2 bg-slate-700 hover:bg-slate-500'
                         : 'w-2 bg-blue-200 hover:bg-blue-400'
@@ -491,7 +541,7 @@ export default function LandingPage({ onEnterLogin }) {
                 aria-label="Kartu berikutnya"
                 className={`w-10 h-10 rounded-full border flex items-center justify-center shadow-sm transition cursor-pointer ${
                   isDark
-                    ? 'bg-[#1E293B] hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-blue-400'
+                    ? 'bg-[#111827] hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-blue-400'
                     : 'bg-white hover:bg-blue-50 border-blue-200 text-slate-700 hover:text-[#2563EB]'
                 }`}
               >
@@ -514,9 +564,7 @@ export default function LandingPage({ onEnterLogin }) {
       <section id="simulasi" className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-12">
         <div
           className={`rounded-3xl border shadow-sm p-6 sm:p-8 grid md:grid-cols-12 gap-8 items-center ${
-            isDark
-              ? 'bg-[#1E293B] border-slate-700/80'
-              : 'bg-white border-blue-200/70'
+            isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-blue-200/70'
           }`}
         >
           <div className="md:col-span-5 space-y-3">
@@ -537,9 +585,7 @@ export default function LandingPage({ onEnterLogin }) {
 
           <div
             className={`md:col-span-7 border rounded-2xl p-5 space-y-4 ${
-              isDark
-                ? 'bg-[#0F172A]/80 border-slate-700/80'
-                : 'bg-[#F4F8FD] border-blue-100'
+              isDark ? 'bg-[#0F172A] border-slate-800' : 'bg-[#F4F8FD] border-blue-100'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -583,7 +629,7 @@ export default function LandingPage({ onEnterLogin }) {
                         ? 'bg-teal-950/40 border-teal-800/60 text-slate-400'
                         : 'bg-teal-50/80 border-teal-200 text-slate-500'
                       : isDark
-                      ? 'bg-[#1E293B] border-slate-700 text-slate-200 hover:border-[#3B82F6]'
+                      ? 'bg-[#1E293B] border-slate-700 text-slate-200 hover:border-blue-500'
                       : 'bg-white border-slate-200 text-slate-800 hover:border-[#2563EB]'
                   }`}
                 >
@@ -644,7 +690,7 @@ export default function LandingPage({ onEnterLogin }) {
                 key={idx}
                 className={`p-6 rounded-2xl border shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1 space-y-3 ${
                   isDark
-                    ? 'bg-[#1E293B] border-slate-700/80 hover:border-[#3B82F6]/60'
+                    ? 'bg-[#111827] border-slate-800 hover:border-blue-500/50'
                     : 'bg-white border-blue-200/70 hover:border-[#2563EB]/60'
                 }`}
               >
@@ -667,9 +713,7 @@ export default function LandingPage({ onEnterLogin }) {
       <section id="masukan" className="relative z-10 py-14 px-4 sm:px-6 mt-auto">
         <div
           className={`max-w-2xl mx-auto rounded-3xl border shadow-sm p-6 sm:p-8 space-y-6 ${
-            isDark
-              ? 'bg-[#1E293B] border-slate-700/80'
-              : 'bg-white border-blue-200/70'
+            isDark ? 'bg-[#111827] border-slate-800' : 'bg-white border-blue-200/70'
           }`}
         >
           <div className="text-center space-y-1.5">
@@ -717,7 +761,7 @@ export default function LandingPage({ onEnterLogin }) {
                   onChange={(e) => setSenderName(e.target.value)}
                   className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none ${
                     isDark
-                      ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder-slate-500 focus:border-[#3B82F6]'
+                      ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder-slate-500 focus:border-blue-500'
                       : 'bg-[#F8FAFC] border-slate-300 text-slate-800 focus:bg-white focus:border-[#2563EB]'
                   }`}
                   required
@@ -732,7 +776,7 @@ export default function LandingPage({ onEnterLogin }) {
                   onChange={(e) => setSenderRole(e.target.value)}
                   className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none ${
                     isDark
-                      ? 'bg-[#0F172A] border-slate-700 text-slate-100 focus:border-[#3B82F6]'
+                      ? 'bg-[#0F172A] border-slate-700 text-slate-100 focus:border-blue-500'
                       : 'bg-[#F8FAFC] border-slate-300 text-slate-800 focus:bg-white focus:border-[#2563EB]'
                   }`}
                 >
@@ -754,7 +798,7 @@ export default function LandingPage({ onEnterLogin }) {
                 onChange={(e) => setMessage(e.target.value)}
                 className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none ${
                   isDark
-                    ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder-slate-500 focus:border-[#3B82F6]'
+                    ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder-slate-500 focus:border-blue-500'
                     : 'bg-[#F8FAFC] border-slate-300 text-slate-800 focus:bg-white focus:border-[#2563EB]'
                 }`}
                 required
@@ -764,7 +808,9 @@ export default function LandingPage({ onEnterLogin }) {
             <button
               type="submit"
               disabled={sending}
-              className="w-full py-3 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition shadow-sm cursor-pointer"
+              className={`w-full py-3 rounded-xl text-white text-sm font-semibold transition shadow-sm cursor-pointer ${
+                isDark ? 'bg-[#1D4ED8] hover:bg-[#2563EB]' : 'bg-[#2563EB] hover:bg-blue-700'
+              }`}
             >
               {sending ? 'Mengirim Masukan...' : 'Kirim Masukan Sekarang'}
             </button>
@@ -772,15 +818,25 @@ export default function LandingPage({ onEnterLogin }) {
         </div>
       </section>
 
-      <footer className="relative z-10 bg-[#172554] text-blue-200 text-xs text-center py-4 flex items-center justify-center gap-2 border-t border-blue-900">
+      <footer
+        className={`relative z-10 text-xs text-center py-4 flex items-center justify-center gap-2 border-t transition-colors duration-300 ${
+          isDark
+            ? 'bg-[#0F172A] text-slate-400 border-slate-800'
+            : 'bg-[#172554] text-blue-200 border-blue-900'
+        }`}
+      >
         <Layers className="w-3.5 h-3.5 text-teal-300" />
         <span>© 2026 Gymnasyum Operational Task Monitor • Capstone Project</span>
       </footer>
 
       {/* Modal Detail Saat Card Utama Diklik */}
       {detailCard && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          onClick={() => setDetailCard(null)}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
           <div
+            onClick={(e) => e.stopPropagation()}
             className={`rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border ${
               isDark
                 ? 'bg-[#1E293B] border-slate-700 text-slate-100'
@@ -825,7 +881,7 @@ export default function LandingPage({ onEnterLogin }) {
                   key={i}
                   className={`flex items-center gap-2.5 text-xs border p-3 rounded-xl ${
                     isDark
-                      ? 'bg-[#0F172A]/80 border-slate-700 text-slate-200'
+                      ? 'bg-[#0F172A] border-slate-700 text-slate-200'
                       : 'bg-[#F8FAFC] border-slate-200 text-slate-700'
                   }`}
                 >
@@ -851,7 +907,9 @@ export default function LandingPage({ onEnterLogin }) {
                   setDetailCard(null);
                   onEnterLogin();
                 }}
-                className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                className={`px-4 py-2 rounded-xl text-white text-xs font-semibold cursor-pointer ${
+                  isDark ? 'bg-[#1D4ED8] hover:bg-[#2563EB]' : 'bg-[#2563EB] hover:bg-blue-700'
+                }`}
               >
                 Masuk ke Sistem
               </button>

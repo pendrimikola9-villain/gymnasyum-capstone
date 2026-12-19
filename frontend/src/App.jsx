@@ -32,13 +32,17 @@ import StaffView from './components/StaffView';
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem('gymnasyum_theme') === 'dark';
+    if (typeof window === 'undefined') return false;
+    const saved = localStorage.getItem('gymnasyum_theme') || localStorage.getItem('theme');
+    return saved === 'dark';
   });
 
   const [currentTime, setCurrentTime] = useState(() => new Date());
 
   useEffect(() => {
     localStorage.setItem('gymnasyum_theme', darkMode ? 'dark' : 'light');
+    localStorage.removeItem('theme');
+    document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
   useEffect(() => {
@@ -49,9 +53,15 @@ export default function App() {
   const toggleDarkMode = () => setDarkMode((prev) => !prev);
 
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('gymnasyum_user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('gymnasyum_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      localStorage.removeItem('gymnasyum_user');
+      return null;
+    }
   });
+
   const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -116,19 +126,17 @@ export default function App() {
     setSidebarOpen(false);
   };
 
-  // 1. Landing Page
+  // 1. Landing Page (tanpa wrapper .dark-theme agar palet terang & gelap tidak bentrok)
   if (!user && !showAuth) {
     return (
-      <div className={darkMode ? 'dark-theme' : ''}>
-        <LandingPage
-          darkMode={darkMode}
-          onToggleDarkMode={toggleDarkMode}
-          onEnterLogin={() => {
-            setAuthMode('login');
-            setShowAuth(true);
-          }}
-        />
-      </div>
+      <LandingPage
+        darkMode={darkMode}
+        onToggleDarkMode={toggleDarkMode}
+        onEnterLogin={() => {
+          setAuthMode('login');
+          setShowAuth(true);
+        }}
+      />
     );
   }
 
@@ -141,16 +149,30 @@ export default function App() {
         }`}
       >
         <div className="max-w-5xl w-full grid lg:grid-cols-12 rounded-3xl overflow-hidden bg-white border border-slate-200 shadow-[0_12px_40px_rgba(15,23,42,0.08)]">
-          {/* Panel Kiri: Navy (#172554) */}
-          <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-8 bg-gradient-to-br from-[#172554] to-[#1E3A8A] text-white">
+          {/* Panel Kiri */}
+          <div
+            className={`hidden lg:flex lg:col-span-5 flex-col justify-between p-8 ${
+              darkMode
+                ? 'bg-gradient-to-br from-[#0F172A] to-[#172554] border-r border-slate-800 text-slate-100'
+                : 'bg-gradient-to-br from-[#172554] to-[#1E3A8A] text-white'
+            }`}
+          >
             <div className="space-y-4">
               <div className="inline-flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-[#2563EB] text-white shadow-sm">
+                <div
+                  className={`p-2.5 rounded-xl shadow-sm ${
+                    darkMode
+                      ? 'bg-[#1E3A8A] text-blue-200 border border-blue-700/40'
+                      : 'bg-[#2563EB] text-white'
+                  }`}
+                >
                   <Dumbbell className="w-6 h-6" />
                 </div>
                 <div>
                   <span className="font-bold text-lg block leading-none">Gymnasyum</span>
-                  <span className="text-xs text-blue-200">Operational Task Monitor</span>
+                  <span className={`text-xs ${darkMode ? 'text-slate-400' : 'text-blue-200'}`}>
+                    Operational Task Monitor
+                  </span>
                 </div>
               </div>
 
@@ -182,7 +204,7 @@ export default function App() {
               </div>
             </div>
 
-            <p className="text-[11px] text-blue-200/80">
+            <p className={`text-[11px] ${darkMode ? 'text-slate-400' : 'text-blue-200/80'}`}>
               © 2026 Gymnasyum Task Monitor • Capstone Project
             </p>
           </div>
@@ -364,6 +386,7 @@ export default function App() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     placeholder="Minimal 4 karakter"
+                    minLength={4}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full bg-[#F8FAFC] focus:bg-white border border-slate-300 focus:border-[#2563EB] rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none"
@@ -447,31 +470,58 @@ export default function App() {
         />
       )}
 
-      {/* Sidebar Kiri Navy (#172554) — Sticky Sepanjang Tinggi Layar */}
+      {/* Sidebar Kiri: Gelap Teduh (#0F172A) saat Mode Gelap, Navy (#172554) saat Mode Terang */}
       <aside
-        className={`fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:h-screen shrink-0 z-40 w-64 bg-[#172554] text-white flex flex-col shadow-lg transition-transform duration-200 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        className={`fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:h-screen shrink-0 z-40 w-64 flex flex-col transition-all duration-200 ${
+          darkMode
+            ? 'bg-[#0F172A] text-slate-100 border-r border-slate-800 shadow-[4px_0_24px_rgba(2,6,23,0.45)]'
+            : 'bg-[#172554] text-white shadow-lg'
+        } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
-        <div className="h-16 px-5 shrink-0 flex items-center justify-between border-b border-blue-900/60">
+        <div
+          className={`h-16 px-5 shrink-0 flex items-center justify-between border-b ${
+            darkMode ? 'border-slate-800' : 'border-blue-900/60'
+          }`}
+        >
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-[#2563EB] text-white">
+            <div
+              className={`p-2 rounded-lg ${
+                darkMode
+                  ? 'bg-[#1E3A8A] text-blue-200 border border-blue-700/40'
+                  : 'bg-[#2563EB] text-white'
+              }`}
+            >
               <Dumbbell className="w-4 h-4" />
             </div>
             <div>
               <p className="font-bold text-sm leading-tight">Gymnasyum</p>
-              <p className="text-[11px] text-blue-300">Task Monitoring</p>
+              <p className={`text-[11px] ${darkMode ? 'text-slate-400' : 'text-blue-300'}`}>
+                Task Monitoring
+              </p>
             </div>
           </div>
-          <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-blue-200 hover:text-white">
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden text-blue-200 hover:text-white"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="px-5 py-4 shrink-0 border-b border-blue-900/60">
-          <p className="text-xs text-blue-300">Masuk sebagai</p>
+        <div
+          className={`px-5 py-4 shrink-0 border-b ${
+            darkMode ? 'border-slate-800' : 'border-blue-900/60'
+          }`}
+        >
+          <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-blue-300'}`}>Masuk sebagai</p>
           <p className="text-sm font-semibold truncate mt-0.5">{user.name}</p>
-          <span className="inline-block mt-1.5 text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded bg-blue-900 text-blue-200">
+          <span
+            className={`inline-block mt-1.5 text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded ${
+              darkMode
+                ? 'bg-blue-950/90 text-blue-300 border border-blue-800/60'
+                : 'bg-blue-900 text-blue-200'
+            }`}
+          >
             {user.role === 'admin' ? 'Administrator' : 'Staf Operasional'}
           </span>
         </div>
@@ -486,7 +536,11 @@ export default function App() {
                 onClick={() => setActiveMenu(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
                   isActive
-                    ? 'bg-[#2563EB] text-white shadow-sm'
+                    ? darkMode
+                      ? 'bg-[#1E40AF] text-white shadow-sm'
+                      : 'bg-[#2563EB] text-white shadow-sm'
+                    : darkMode
+                    ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     : 'text-blue-100 hover:bg-blue-900/60 hover:text-white'
                 }`}
               >
@@ -497,7 +551,11 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-3 shrink-0 border-t border-blue-900/60 bg-[#172554]">
+        <div
+          className={`p-3 shrink-0 border-t ${
+            darkMode ? 'border-slate-800 bg-[#0F172A]' : 'border-blue-900/60 bg-[#172554]'
+          }`}
+        >
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-300 hover:bg-red-950/50 hover:text-red-200 transition"
